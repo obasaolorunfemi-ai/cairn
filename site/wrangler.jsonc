@@ -1,10 +1,11 @@
 {
   // The landing page, static files only. Build first: npm run build && node site/build.mjs
   // then: npx wrangler deploy -c site/wrangler.jsonc
-  // Review copy on workers.dev. At launch: add the cairn.extrafemi.com route and remove the noindex tag in src/page.html.
+  // Served at cairn.extrafemi.com, still hidden from search: remove the noindex tag in src/page.html at launch.
   "name": "cairn",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "routes": [{ "pattern": "cairn.extrafemi.com", "custom_domain": true }],
   "preview_urls": false,
   "assets": { "directory": "./public", "not_found_handling": "404-page" }
 }
