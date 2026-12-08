@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cairn: team secrets that are used, not shown</title>
+<meta name="description" content="Environment secrets stay encrypted in your repository, reach only the tasks you approve, and are scrubbed from what those tasks print.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@800&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="hero">
+  <nav class="bar" aria-label="Page">
+    <a class="mark" href="#top">Cairn</a>
+    <div class="links">
+      <a href="#try">Try it</a>
+      <a href="#how">How it works</a>
+      <a href="#limits">Limits</a>
+      <a href="#questions">Questions</a>
+    </div>
+  </nav>
+  <h1 id="top"><span>Secrets used,</span> <span>not shown.</span></h1>
+  <div class="proof" data-ui aria-label="What a task's output looks like">
+    <code>$ cairn run dev</code>
+    <code>charging with <b>[cairn:STRIPE_KEY]</b></code>
+  </div>
+  <figure class="scrap shutter">
+    <svg viewBox="0 0 600 800" role="img" aria-label="A cairn: six stacked stones on a mountain ridge, the top one painted red">
+      <rect width="600" height="800" fill="#050a5c"/>
+      <path d="M0 430 L95 330 L170 385 L285 250 L372 340 L450 290 L600 420 V800 H0Z" fill="#2436ff"/>
+      <path d="M285 250 L322 290 L300 283 L283 305 L268 281 L250 292Z" fill="#fff"/>
+      <g class="fog" fill="#fff">
+        <path d="M-80 455 Q60 420 190 452 T470 446 T700 450 V478 Q560 500 430 480 T150 486 T-80 480Z" opacity=".85"/>
+        <path d="M-60 520 Q90 498 230 522 T520 515 T700 524 V540 Q540 560 380 542 T80 548 T-60 540Z" opacity=".45"/>
+      </g>
+      <path d="M0 640 L120 585 L250 615 L335 590 L470 628 L600 590 V800 H0Z" fill="#0a0a0a"/>
+      <g class="stones">
+        <path d="M172 640 L196 590 L300 574 L424 592 L448 636 L380 664 L236 668Z" fill="#c9ccd8"/>
+        <path d="M196 590 L300 574 L424 592 L330 612Z" fill="#fff"/>
+        <path d="M204 580 L224 526 L318 512 L404 536 L412 574 L330 596 L240 598Z" fill="#8d92ab"/>
+        <path d="M224 526 L318 512 L404 536 L306 548Z" fill="#c9ccd8"/>
+        <path d="M226 518 L252 470 L346 462 L392 492 L376 522 L290 534Z" fill="#fff"/>
+        <path d="M346 462 L392 492 L376 522 L332 500Z" fill="#c9ccd8"/>
+        <path d="M250 466 L262 420 L330 408 L378 434 L366 462 L296 474Z" fill="#8d92ab"/>
+        <path d="M262 420 L330 408 L378 434 L308 438Z" fill="#c9ccd8"/>
+        <path d="M268 412 L290 372 L350 376 L362 408 L318 420Z" fill="#fff"/>
+        <path d="M290 370 L308 332 L346 340 L352 370 L322 380Z" fill="#ff3b1f"/>
+      </g>
+      <path d="M0 720 L90 668 L168 700 L205 662 L262 706 L378 672 L450 712 L520 668 L600 700 V800 H0Z" fill="#0a0a0a"/>
+    </svg>
+  </figure>
+  <div class="band">
+    <p>Your team's environment secrets stay encrypted in the repository, reach only the tasks you approve, and are scrubbed from what those tasks print.</p>
+    <a class="btn" href="#try">Try the redactor</a>
+  </div>
+</header>
+
+<main>
+<section class="split" id="try" aria-labelledby="try-h">
+  <div class="panel type-side">
+    <h2 id="try-h" class="in">Try to leak it</h2>
+    <p class="in">Make up a secret. A task prints it eight ways; Cairn filters the output. This runs Cairn's own redaction code in your browser, and nothing is sent anywhere.</p>
+    <label for="secret" class="in">A made-up secret, not a real one</label>
+    <input id="secret" class="field in" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64">
+    <p id="score" class="score in" aria-live="polite">6 caught.<br>2 through.</p>
+  </div>
+  <div class="panel out-side">
+    <h3 class="in">What you see</h3>
+    <div class="term in" data-ui>
+      <div class="cmd"><code>$ cairn run dev</code></div>
+      <dl id="rows">
+        <noscript><div><dt>as it is</dt><dd><code>[cairn:STRIPE_KEY]</code></dd></div><div><dt>base64</dt><dd><code>[cairn:STRIPE_KEY]</code></dd></div></noscript>
+      </dl>
+    </div>
+    <p class="in">The red rows are real gaps. Redaction stops accidents and lazy tricks, not a program set on getting a value out.</p>
+  </div>
+</section>
+
+<section class="how" id="how" aria-labelledby="how-h">
+  <div class="intro">
+    <h2 id="how-h" class="in">Four moves</h2>
+    <p class="in">An agent can ask for a task by name. It cannot ask for anything at all with your keys attached.</p>
+  </div>
+  <div class="accordion in">
+    <article class="stage open">
+      <h3><button type="button" aria-expanded="true">Name the tasks</button></h3>
+      <div class="body">
+        <pre data-ui><code>{ "version": 1, "tasks": {
+  "dev":     { "argv": ["npm", "run", "dev"],
+               "env": ["DATABASE_URL", "STRIPE_KEY"] },
+  "install": { "argv": ["npm", "install"], "env": [] }
+} }</code></pre>
+        <p><code>cairn.json</code> lists each command and the secrets it receives. Nothing else gets them.</p>
+      </div>
+    </article>
+    <article class="stage">
+      <h3><button type="button" aria-expanded="false">Approve them</button></h3>
+      <div class="body">
+        <pre data-ui><code>$ cairn allow
+  dev: npm run dev   [secrets: DATABASE_URL, STRIPE_KEY]
+  install: npm install   [secrets: none]
+Passphrase to approve this:
+✓ approved</code></pre><!-- taste-skill-ignore: the command's real output -->
+        <p>A person approves the list with their passphrase. Change one argument and it must be approved again.</p>
+      </div>
+    </article>
+    <article class="stage">
+      <h3><button type="button" aria-expanded="false">Run one</button></h3>
+      <div class="body">
+        <pre data-ui><code>$ cairn unlock
+✓ unlocked. Approved <!-- taste-skill-ignore: real output --> tasks run without your passphrase.
+$ cairn run dev
+  connecting with [cairn:DATABASE_URL]
+  ready on http://localhost:3000</code></pre>
+        <p>The task gets its secrets and no others. Unlocked tasks run in a sandbox on macOS.</p>
+      </div>
+    </article>
+    <article class="stage">
+      <h3><button type="button" aria-expanded="false">Share them</button></h3>
+      <div class="body">
+        <pre data-ui><code>bob$   cairn whoami > bob.key
+alice$ cairn members add bob bob.key
+alice$ git commit cairn.secrets.age cairn.members.json
+bob$   cairn members approve</code></pre>
+        <p>No server and no account. The encrypted file travels with the code.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="board" aria-labelledby="holds-h">
+  <div class="tile t-head ink"><h2 id="holds-h" class="in">What holds</h2></div>
+  <div class="tile t-big blue">
+    <pre class="sealed" data-ui aria-label="The start of a real encrypted store file"><!--SEALED--></pre>
+    <div class="cap"><h3>Sealed for the long run</h3><p>Git keeps old files for good, so the store uses post-quantum encryption (ML-KEM-768 with X25519), in the age format.</p></div>
+  </div>
+  <div class="tile t-wide red">
+    <div class="giant" data-ui>refused</div>
+    <div class="cap"><h3>A swapped file</h3><p>Not signed by a member you approved, not used.</p></div>
+  </div>
+  <div class="tile t-tall ink">
+    <div class="giant stack" data-ui>54a5<br>177a</div>
+    <div class="cap"><h3>Keys read aloud</h3><p>Check a teammate's fingerprint before adding them.</p></div>
+  </div>
+  <div class="tile t-small paper">
+    <div class="giant" data-ui>env: []</div>
+    <div class="cap"><h3>Installs get nothing</h3><p>No secrets for <code>npm install</code>.</p></div>
+  </div>
+  <div class="tile t-small blue">
+    <div class="giant" data-ui>8 h</div>
+    <div class="cap"><h3>Unlock once</h3><p>Then it locks itself.</p></div>
+  </div>
+  <div class="tile t-wide navy">
+    <div class="giant" data-ui>age -d</div>
+    <div class="cap"><h3>Never locked in</h3><p>The age program opens your store with your key.</p></div>
+  </div>
+  <div class="tile t-small red">
+    <div class="giant" data-ui>0</div>
+    <div class="cap"><h3>Dependencies</h3><p>Node's own cryptography.</p></div>
+  </div>
+  <div class="tile t-small paper">
+    <div class="giant" data-ui>408</div>
+    <div class="cap"><h3>Tests</h3><p>Attacks replayed in them.</p></div>
+  </div>
+</section>
+
+<section class="attacks" aria-labelledby="attacks-h">
+  <h2 id="attacks-h" class="in">Built against these</h2>
+  <ul>
+    <li class="in"><span>A task prints its environment</span><span>Each value shows as its name</span></li>
+    <li class="in"><span>Base64 to slip past secret scanners</span><span>Encoded copies are matched too</span></li>
+    <li class="in"><span>The Nx install-script attack</span><span>Install tasks with secrets are refused</span></li>
+    <li class="in"><span>A pull request edits the config</span><span>Untrusted until a person approves it</span></li>
+    <li class="in"><span>A command check fooled by quoting</span><span>No shell, so shell syntax is only text</span></li>
+    <li class="in"><span>An agent reads an ignored .env</span><span>No plaintext file to read</span></li>
+    <li class="in"><span>A pull request adds a stranger's key</span><span>Nothing is encrypted to it unapproved</span></li>
+    <li class="in"><span>A symlink to your approved config</span><span>Tasks run in the real folder</span></li>
+  </ul>
+</section>
+
+<section class="limits" id="limits" aria-labelledby="limits-h">
+  <h2 id="limits-h" class="in">Where it stops</h2>
+  <div class="three">
+    <p class="in">A program running as you can read a running task's secrets.</p>
+    <p class="in">An agent that edits your code can send a task's secrets elsewhere.</p>
+    <p class="in">Anyone who can push can restore an older signed store.</p>
+  </div>
+  <p class="note in">If an agent works on your code, assume it can get a task's secrets if it tries. Cairn keeps them out of plain files and off the screen. It is not a wall between you and your own programs.</p>
+</section>
+
+<section class="faq" id="questions" aria-labelledby="faq-h">
+  <h2 id="faq-h" class="in">Fair questions</h2>
+  <div class="cards">
+    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Not yet. Version 0.1 is built and tested but has no npm package. An independent security review comes first.</p></details>
+    <details class="card c2 in" name="faq"><summary><span class="tab">Agents</span><span class="q">Does it hide secrets from my agent?</span></summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
+    <details class="card c3 in" name="faq"><summary><span class="tab">Leavers</span><span class="q">What if someone leaves?</span></summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
+    <details class="card c1 in" name="faq"><summary><span class="tab">Server</span><span class="q">Do we need to host anything?</span></summary><p>No. Two files in your repository: the encrypted store and the members' public keys.</p></details>
+    <details class="card c2 in" name="faq"><summary><span class="tab">Systems</span><span class="q">Which machines does it run on?</span></summary><p>macOS or Linux with Node 24.7 or later. Sandboxed unlocking is macOS only for now.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="notes">
+    <p><strong>Cairn</strong>, a stack of stones that marks the way. Open source, MIT licence, by Extrafemi.</p>
+    <a href="#top">Back to top</a>
+  </div>
+  <a class="shout in" href="#how">cairn init you</a>
+  <div class="meta">
+    <span>Sibling tools: <a href="https://assay.extrafemi.com">Assay</a>, <a href="https://lodestone.extrafemi.com">Lodestone</a>, <a href="https://chisel.extrafemi.com">Chisel</a></span>
+    <span>Version 0.1, not yet released</span>
+  </div>
+</footer>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
