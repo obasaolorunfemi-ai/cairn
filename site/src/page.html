@@ -53,28 +53,39 @@
   </figure>
   <div class="band">
     <p>Your team's environment secrets stay encrypted in the repository, reach only the tasks you approve, and are scrubbed from what those tasks print.</p>
-    <a class="btn" href="#try">Try the redactor</a>
+    <a class="btn" href="#try">Follow one key</a>
   </div>
 </header>
 
 <main>
 <section class="split" id="try" aria-labelledby="try-h">
   <div class="panel type-side">
-    <h2 id="try-h" class="in">Try to leak it</h2>
-    <p class="in">Make up a secret. A task prints it eight ways; Cairn filters the output. This runs Cairn's own redaction code in your browser, and nothing is sent anywhere.</p>
-    <label for="secret" class="in">A made-up secret, not a real one</label>
-    <input id="secret" class="field in" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64">
-    <p id="score" class="score in" aria-live="polite">6 caught.<br>2 through.</p>
+    <h2 id="try-h" class="in">Follow one key</h2>
+    <p class="in">Make up a key and see what each place holds. Your repository gets it encrypted, your config gets its name, and when the task prints it you get a placeholder.</p>
+    <label for="secret" class="in">A made-up key, not a real one</label>
+    <input id="secret" class="field in" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="secret-help">
+    <p id="secret-help" class="help in" aria-live="polite">Nothing you type leaves this page.</p>
+    <p class="help in">The screen filter catches slips, not a program set on getting a key out. <a href="#limits">Where it stops</a></p>
   </div>
-  <div class="panel out-side">
-    <h3 class="in">What you see</h3>
-    <div class="term in" data-ui>
-      <div class="cmd"><code>$ cairn run dev</code></div>
-      <dl id="rows">
-        <noscript><div><dt>as it is</dt><dd><code>[cairn:STRIPE_KEY]</code></dd></div><div><dt>base64</dt><dd><code>[cairn:STRIPE_KEY]</code></dd></div></noscript>
-      </dl>
+  <div class="panel out-side" data-ui>
+    <div class="view in">
+      <h3>In your repository: cairn.secrets.age, encrypted</h3>
+      <pre><code><!--SEALED--></code></pre>
     </div>
-    <p class="in">The red rows are real gaps. Redaction stops accidents and lazy tricks, not a program set on getting a value out.</p>
+    <div class="view in">
+      <h3>In your config: only the name</h3>
+      <pre><code>"env": ["STRIPE_KEY"]</code></pre>
+    </div>
+    <div class="view in">
+      <h3>On your screen: a placeholder</h3>
+      <pre><code>$ cairn run dev
+charging with <b id="screen">[cairn:STRIPE_KEY]</b></code></pre>
+    </div>
+    <div class="view real in">
+      <h3>Inside the approved task: the real key</h3>
+      <pre><code>process.env.STRIPE_KEY
+<b id="task">sk_live_made_up_4eC39Hq</b></code></pre>
+    </div>
   </div>
 </section>
 
@@ -130,39 +141,56 @@ bob$   cairn members approve</code></pre>
   </div>
 </section>
 
-<section class="board" aria-labelledby="holds-h">
-  <div class="tile t-head ink"><h2 id="holds-h" class="in">What holds</h2></div>
-  <div class="tile t-big blue">
-    <pre class="sealed" data-ui aria-label="The start of a real encrypted store file"><!--SEALED--></pre>
-    <div class="cap"><h3>Sealed for the long run</h3><p>Git keeps old files for good, so the store uses post-quantum encryption (ML-KEM-768 with X25519), in the age format.</p></div>
+<section class="holds" aria-labelledby="holds-h">
+  <div class="intro">
+    <h2 id="holds-h" class="in">What you get</h2>
+    <p class="in">Protections that are on from the first command, with nothing to host or switch on.</p>
   </div>
-  <div class="tile t-wide red">
-    <div class="giant" data-ui>refused</div>
-    <div class="cap"><h3>A swapped file</h3><p>Not signed by a member you approved, not used.</p></div>
-  </div>
-  <div class="tile t-tall ink">
-    <div class="giant stack" data-ui>54a5<br>177a</div>
-    <div class="cap"><h3>Keys read aloud</h3><p>Check a teammate's fingerprint before adding them.</p></div>
-  </div>
-  <div class="tile t-small paper">
-    <div class="giant" data-ui>env: []</div>
-    <div class="cap"><h3>Installs get nothing</h3><p>No secrets for <code>npm install</code>.</p></div>
-  </div>
-  <div class="tile t-small blue">
-    <div class="giant" data-ui>8 h</div>
-    <div class="cap"><h3>Unlock once</h3><p>Then it locks itself.</p></div>
-  </div>
-  <div class="tile t-wide navy">
-    <div class="giant" data-ui>age -d</div>
-    <div class="cap"><h3>Never locked in</h3><p>The age program opens your store with your key.</p></div>
-  </div>
-  <div class="tile t-small red">
-    <div class="giant" data-ui>0</div>
-    <div class="cap"><h3>Dependencies</h3><p>Node's own cryptography.</p></div>
-  </div>
-  <div class="tile t-small paper">
-    <div class="giant" data-ui>408</div>
-    <div class="cap"><h3>Tests</h3><p>Attacks replayed in them.</p></div>
+  <div class="board">
+    <article class="tile s6 blue">
+      <h3>Post-quantum encryption</h3>
+      <p>Git keeps old files for good, so the store is built to stay shut: ML-KEM-768 with X25519, in the age format.</p>
+      <pre data-ui aria-label="The command that makes a key"><code>$ cairn whoami
+age1pq1…</code></pre>
+    </article>
+    <article class="tile s6 red">
+      <h3>A swapped file is refused</h3>
+      <p>Every save is signed. A store that no approved member signed is never used.</p>
+      <pre data-ui><code>$ cairn run dev
+The store was signed by a key that is not in the member list. It may have been replaced, so nothing in it was used.</code></pre>
+    </article>
+    <article class="tile s5 ink">
+      <h3>Keys you can read aloud</h3>
+      <p>Check a teammate's fingerprint with them before you add their key.</p>
+      <pre data-ui><code>bob   key 54a5 177a 0078 7a8a</code></pre>
+    </article>
+    <article class="tile s4 paper">
+      <h3>Installs get nothing</h3>
+      <p>An install task that asks for secrets is refused.</p>
+      <pre data-ui><code>"argv": ["npm", "install"],
+"env":  []</code></pre>
+    </article>
+    <article class="tile s3 blue">
+      <h3>Unlock once</h3>
+      <p>It locks itself again after 8 hours.</p>
+      <pre data-ui><code>$ cairn unlock
+✓ unlocked until 17:30</code></pre><!-- taste-skill-ignore: the command's real output -->
+    </article>
+    <article class="tile s6 navy">
+      <h3>Never locked in</h3>
+      <p>If Cairn disappears, the age program still opens your store with your key.</p>
+      <pre data-ui><code>$ age -d -i ~/.config/cairn/identity.age cairn.secrets.age</code></pre>
+    </article>
+    <article class="tile s3 half red">
+      <h3>No dependencies</h3>
+      <p>Only Node's own cryptography.</p>
+      <pre data-ui><code>"dependencies": {}</code></pre>
+    </article>
+    <article class="tile s3 half paper">
+      <h3>Tested on attacks</h3>
+      <p>Reported incidents are replayed in the tests.</p>
+      <pre data-ui><code>Tests  408 passed</code></pre>
+    </article>
   </div>
 </section>
 

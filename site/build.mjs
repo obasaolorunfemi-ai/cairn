@@ -29,8 +29,10 @@ rmSync(check);
 const { identity } = generateIdentity();
 const list = { project: '0'.repeat(32), members: [{ name: 'alice', ...memberKeyOf(identity) }] };
 const file = sealStore({ STRIPE_KEY: 'sk_live_made_up_value' }, identity, list);
-const header = file.subarray(0, file.indexOf('\n--- ')).toString('latin1').split('\n');
-const sealed = [...header.slice(0, 2), ...header.slice(2, 14)].join('\n').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const end = file.indexOf('\n--- ');
+const [version, stanza, body] = file.subarray(0, end).toString('latin1').split('\n');
+const mac = file.subarray(end + 1, end + 25).toString('latin1');
+const sealed = [version, `${stanza.slice(0, 40)}…`, `${body.slice(0, 40)}…`, `${mac}…`].join('\n').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const script = `${shim}\n${redactor}\n${read('src/app.js')}`.replace(/<\/script/gi, '<\\/script');
 const page = read('src/page.html')
