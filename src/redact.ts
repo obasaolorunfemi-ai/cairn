@@ -1,0 +1,141 @@
+import { Buffer } from 'node:buffer';
+
+export interface RedactorOptions {
+  /** Values shorter than this are not redacted (they would mangle ordinary output) and are listed in `skipped`. Default 6. */
+  minLength?: number;
+}
+
+export interface RedactStream {
+  /** Feed the next chunk; returns the text that is safe to show now. A tail that could be the start of a secret is held back. */
+  write(chunk: string): string;
+  /** Call once at the end; returns whatever was held back. */
+  flush(): string;
+}
+
+export interface Redactor {
+  redact(text: string): string;
+  stream(): RedactStream;
+  /** Names whose value was too short to redact. */
+  readonly skipped: string[];
+  readonly variantCount: number;
+}
+
+const MIN_DERIVED = 6;
+
+const urlAlphabet = (s: string): string => s.replace(/\+/g, '-').replace(/\//g, '_');
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function percentAll(bytes: Buffer, upper: boolean): string {
+  let out = '';
+  for (const b of bytes) {
+    const h = b.toString(16).padStart(2, '0');
+    out += '%' + (upper ? h.toUpperCase() : h);
+  }
+  return out;
+}
+
+/**
+ * Base64 of a value looks different depending on where in a longer payload it starts (three alignments) and
+ * its first and last characters depend on the neighbouring bytes. Keep only the characters that do not.
+ */
+function base64Variants(bytes: Buffer): string[] {
+  const out: string[] = [];
+  for (let k = 0; k < 3; k++) {
+    const core = Buffer.concat([Buffer.alloc(k), bytes]).toString('base64').replace(/=+$/, '');
+    const head = [0, 2, 3][k] ?? 0;
+    const tail = (k + bytes.length) % 3 === 0 ? 0 : 1;
+    const stable = core.slice(head, core.length - tail);
+    if (stable.length >= MIN_DERIVED) out.push(stable, urlAlphabet(stable));
+  }
+  return out;
+}
+
+/** Every form of a value that Cairn recognises in output: raw, reversed, hex, base64 (all alignments), URL, JSON-escaped. */
+export function variantsOf(value: string): string[] {
+  const bytes = Buffer.from(value, 'utf8');
+  const set = new Set<string>([value]);
+  const add = (s: string): void => {
+    if (s.length >= MIN_DERIVED) set.add(s);
+  };
+  add([...value].reverse().join(''));
+  const hex = bytes.toString('hex');
+  add(hex);
+  add(hex.toUpperCase());
+  for (const b of base64Variants(bytes)) add(b);
+  const pct = encodeURIComponent(value);
+  add(pct);
+  add(pct.replace(/%20/g, '+'));
+  add(percentAll(bytes, false));
+  add(percentAll(bytes, true));
+  add(JSON.stringify(value).slice(1, -1));
+  return [...set];
+}
+
+export function createRedactor(secrets: Record<string, string>, opts: RedactorOptions = {}): Redactor {
+  const minLength = opts.minLength ?? 6;
+  const labelOf = new Map<string, string>();
+  const skipped: string[] = [];
+  for (const [name, value] of Object.entries(secrets)) {
+    if (typeof value !== 'string' || value.length < minLength) {
+      skipped.push(name);
+      continue;
+    }
+    for (const v of variantsOf(value)) if (!labelOf.has(v)) labelOf.set(v, `[cairn:${name}]`);
+  }
+  const variants = [...labelOf.keys()].sort((a, b) => b.length - a.length);
+  const source = variants.length ? variants.map(escapeRe).join('|') : null;
+  const maxLen = variants[0]?.length ?? 0;
+
+  const replaceAll = (text: string): string =>
+    source ? text.replace(new RegExp(source, 'g'), (m) => labelOf.get(m) ?? '[redacted]') : text;
+
+  const spans = (buf: string): Array<[number, number]> => {
+    const out: Array<[number, number]> = [];
+    if (!source) return out;
+    const g = new RegExp(source, 'g');
+    let m: RegExpExecArray | null;
+    while ((m = g.exec(buf))) {
+      out.push([m.index, m.index + m[0].length]);
+      if (m[0].length === 0) g.lastIndex++;
+    }
+    return out;
+  };
+
+  /** Length of the longest tail of `buf` that is the beginning (not the whole) of some variant. */
+  const partialSuffix = (buf: string): number => {
+    for (let len = Math.min(buf.length, maxLen - 1); len > 0; len--) {
+      const tail = buf.slice(buf.length - len);
+      if (variants.some((v) => v.length > len && v.startsWith(tail))) return len;
+    }
+    return 0;
+  };
+
+  return {
+    skipped,
+    variantCount: variants.length,
+    redact: replaceAll,
+    stream(): RedactStream {
+      let buf = '';
+      return {
+        write(chunk: string): string {
+          buf += chunk;
+          let cut = buf.length - partialSuffix(buf);
+          for (const [start, end] of spans(buf)) {
+            if (start < cut && end > cut) {
+              cut = start;
+              break;
+            }
+          }
+          const head = buf.slice(0, cut);
+          buf = buf.slice(cut);
+          return replaceAll(head);
+        },
+        flush(): string {
+          const rest = replaceAll(buf);
+          buf = '';
+          return rest;
+        },
+      };
+    },
+  };
+}

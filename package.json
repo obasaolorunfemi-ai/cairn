@@ -1,0 +1,90 @@
+{
+  "name": "@extrafemi-ai/cairn",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Share environment secrets with a team without displaying them. Values stay encrypted in your repository, approved tasks get only the secrets they need, and their output is redacted.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/obasaolorunfemi-ai/cairn.git"
+  },
+  "homepage": "https://github.com/obasaolorunfemi-ai/cairn",
+  "bugs": {
+    "url": "https://github.com/obasaolorunfemi-ai/cairn/issues"
+  },
+  "author": "Extrafemi",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "cairn": "./bin/cairn.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./redact": {
+      "types": "./dist/redact.d.ts",
+      "import": "./dist/redact.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./trust": {
+      "types": "./dist/trust.d.ts",
+      "import": "./dist/trust.js"
+    },
+    "./run": {
+      "types": "./dist/run.d.ts",
+      "import": "./dist/run.js"
+    },
+    "./doctor": {
+      "types": "./dist/doctor.d.ts",
+      "import": "./dist/doctor.js"
+    },
+    "./age": {
+      "types": "./dist/age/index.d.ts",
+      "import": "./dist/age/index.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "import": "./dist/store.js"
+    }
+  },
+  "files": [
+    "dist",
+    "bin",
+    "docs",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24.7"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  },
+  "keywords": [
+    "secrets",
+    "env",
+    "dotenv",
+    "ai-agents",
+    "claude-code",
+    "prompt-injection",
+    "post-quantum",
+    "redaction"
+  ]
+}

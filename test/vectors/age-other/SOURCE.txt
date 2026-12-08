@@ -1,0 +1,3 @@
+b88c4b206254ac543df240097e0f1fcc6a664821 Sun Nov 1 07:48:04 2026 +0100
+Source: https://github.com/C2SP/CCTV (directory age/testdata): every file that is not "hybrid*" or "scrypt*" (those are
+in ../age and ../age-passphrase), copied unmodified. Zero-Clause BSD / CC0 / Unlicense (the project's choice).

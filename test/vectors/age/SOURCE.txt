@@ -1,0 +1,5 @@
+b88c4b206254ac543df240097e0f1fcc6a664821 Sun Nov 1 07:48:04 2026 +0100
+Source: https://github.com/C2SP/CCTV (directory age/testdata), the "hybrid*" files, copied unmodified.
+These vectors are Zero-Clause BSD / CC0 / Unlicense (the project's choice); no attribution is required.
+armor_hybrid is in ../age-other with the other armored vectors, which Cairn refuses.
+Command used to fetch: git clone --depth 1 --filter=blob:none --sparse https://github.com/C2SP/CCTV.git && git sparse-checkout set age/testdata

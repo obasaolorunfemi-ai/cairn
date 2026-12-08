@@ -1,0 +1,39 @@
+; Tested on macOS 27.2.1, December 2026. An experiment, not a shipped feature: it is a list of things denied, so it only
+; closes the routes it names. Read README.md beside this file before relying on it.
+(version 1)
+(allow default)
+
+; 1. Reading other processes' environments. The narrower "(target others)" form does NOT block this, and neither rule
+;    works without the other.
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+(deny process-info*)
+(allow process-info* (target same-sandbox))
+
+; 2. Signalling a Node program to open its debugger. Again "(deny signal (target others))" does NOT block it.
+(deny signal)
+(allow signal (target same-sandbox))
+
+; 3. Getting something outside the sandbox to run code. ("launchctl submit" is already refused in any sandbox.)
+(deny lsopen)
+(deny job-creation)
+(deny appleevent-send)                       ; not tested: testing it raises a permission prompt
+(deny network-outbound (remote unix-socket))  ; tmux, Docker and the like
+(allow network-outbound
+  (literal (param "CAIRN_SOCKET"))
+  (literal "/private/var/run/mDNSResponder")) ; name lookup
+
+; 4. Files: write only to the project and temporary folders; never see Cairn's folder. Protecting just the home folder
+;    is not enough: program folders such as /opt/homebrew/bin are writable too. Order matters; the last match wins.
+(deny file-write*)
+(allow file-write*
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (literal "/dev/null")
+  (literal "/dev/tty"))
+(deny file-write* (subpath (param "HOME")))
+(allow file-write* (subpath (param "PROJECT")))
+(deny file-write* (regex #"/\.git(/(hooks|config[^/]*|modules)(/.*)?)?$"))  ; these run later, unsandboxed
+(deny file-read* file-write* (subpath (param "CAIRN_HOME")))
+
+; 5. Other terminals, where a passphrase is typed. The agent's own terminal is already open, or is /dev/tty.
+(deny file-read-data file-write* (regex #"^/dev/ttys[0-9]+$"))
