@@ -6,7 +6,7 @@ A normal `.env` file is plaintext that your editor, an install script or a codin
 
 **Read this first:** Cairn keeps your key behind a passphrase and keeps values off the screen. It does not make a task's secrets unreadable to a program running as you: while a task runs, such a program can read them from the process list, and one that can edit your code can change what the task does with them. An agent that works on your code should be treated as able to get a task's secrets if it tries. [Where the protection stops](#what-cairn-does-not-do).
 
-> **Status: 0.1, not published, not independently reviewed.** The safety core and the post-quantum team store both work and are tested. The store and key file have been checked against the real `age` program (1.4.0). Still open before a release: an independent review (see [docs/post-quantum-plan.md](docs/post-quantum-plan.md)).
+> **Status: 0.1, early software, not independently reviewed.** The safety core and the post-quantum team store both work and are tested. The store and key file have been checked against the real `age` program (1.4.0). An independent review has not happened yet (see [docs/post-quantum-plan.md](docs/post-quantum-plan.md)); until it does, do not rely on Cairn alone for secrets whose loss would be serious.
 
 ## The idea in four rules
 
@@ -24,6 +24,14 @@ A normal `.env` file is plaintext that your editor, an install script or a codin
   }
 }
 ```
+
+## Install
+
+```bash
+npm install --global @extrafemi-ai/cairn
+```
+
+Needs Node 24.7 or later. Cairn has no dependencies and no install script.
 
 ## Use
 

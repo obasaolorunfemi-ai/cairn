@@ -1,14 +1,13 @@
 {
   "name": "@extrafemi-ai/cairn",
   "version": "0.1.0",
-  "private": true,
   "description": "Share environment secrets with a team without displaying them. Values stay encrypted in your repository, approved tasks get only the secrets they need, and their output is redacted.",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/obasaolorunfemi-ai/cairn.git"
   },
-  "homepage": "https://github.com/obasaolorunfemi-ai/cairn",
+  "homepage": "https://cairn.extrafemi.com",
   "bugs": {
     "url": "https://github.com/obasaolorunfemi-ai/cairn/issues"
   },
@@ -86,5 +85,6 @@
     "prompt-injection",
     "post-quantum",
     "redaction"
-  ]
+  ],
+  "publishConfig": { "access": "public" }
 }

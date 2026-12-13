@@ -222,7 +222,7 @@ The store was signed by a key that is not in the member list. It may have been r
 <section class="faq" id="questions" aria-labelledby="faq-h">
   <h2 id="faq-h" class="in">Fair questions</h2>
   <div class="cards">
-    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Not yet. Version 0.1 is built and tested but has no npm package. An independent security review comes first.</p></details>
+    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.1 has not had an independent security review yet, so treat it as early software.</p></details>
     <details class="card c2 in" name="faq"><summary><span class="tab">Agents</span><span class="q">Does it hide secrets from my agent?</span></summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
     <details class="card c3 in" name="faq"><summary><span class="tab">Leavers</span><span class="q">What if someone leaves?</span></summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
     <details class="card c1 in" name="faq"><summary><span class="tab">Server</span><span class="q">Do we need to host anything?</span></summary><p>No. Two files in your repository: the encrypted store and the members' public keys.</p></details>
@@ -239,7 +239,7 @@ The store was signed by a key that is not in the member list. It may have been r
   <a class="shout in" href="#how">cairn init you</a>
   <div class="meta">
     <span>Sibling tools: <a href="https://assay.extrafemi.com">Assay</a>, <a href="https://lodestone.extrafemi.com">Lodestone</a>, <a href="https://chisel.extrafemi.com">Chisel</a></span>
-    <span>Version 0.1, not yet released</span>
+    <span>Version 0.1, early software, no independent review yet</span>
   </div>
 </footer>
 <script type="module">/*SCRIPT*/</script>
