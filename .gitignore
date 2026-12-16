@@ -8,3 +8,7 @@ dist
 
 .taste-skill
 site/public
+
+# Our own store stays out of this public repository. (Your project should commit its store.)
+/cairn.secrets.age
+/cairn.members.json
