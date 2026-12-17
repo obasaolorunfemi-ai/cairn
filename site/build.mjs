@@ -1,5 +1,5 @@
 // Writes public/index.html: one self-contained page. Run "npm run build" at the root first.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateIdentity } from '../dist/age/index.js';
@@ -39,6 +39,7 @@ const page = read('src/page.html')
   .replace('/*STYLE*/', () => read('src/style.css'))
   .replace('/*SCRIPT*/', () => script)
   .replace('<!--SEALED-->', () => sealed);
-mkdirSync(new URL('public/', here), { recursive: true });
+rmSync(new URL('public/', here), { recursive: true, force: true });
+cpSync(new URL('static/', here), new URL('public/', here), { recursive: true });
 writeFileSync(new URL('public/index.html', here), page);
 console.log(`public/index.html ${(page.length / 1024).toFixed(0)} KB`);
