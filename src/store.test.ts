@@ -302,6 +302,34 @@ describe('the command line, end to end', () => {
     expect(c.printed()).toContain('shell history');
   });
 
+  it('takes a value of several lines, pasted or from a file, and the program gets it exactly', async () => {
+    const pem = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEF\nAASCBKcwggSjAgEAAoIBAQC7aaaa\n-----END PRIVATE KEY-----\n';
+    const c = cli({ value: pem });
+    await c.run('init', 'alice');
+    expect(await c.run('set', 'API_KEY', '--multiline')).toBe(0);
+    await c.run('allow');
+    expect(await c.run('run', 'show')).toBe(0);
+    expect(c.task()).toBe(`key=[cairn:API_KEY] len=${pem.length}\n`);
+    writeFileSync(join(c.p.dir, 'key.pem'), `${pem}x`);
+    expect(await c.run('set', 'API_KEY', '--file', 'key.pem')).toBe(0);
+    expect(c.printed()).toContain('still there in plaintext');
+    await c.run('run', 'show');
+    expect(c.task()).toContain(`len=${pem.length + 1}\n`);
+    expect(c.printed() + c.task()).not.toContain('MIIEvQ');
+  });
+
+  it('refuses a file it cannot store, and says nothing of what is in it', async () => {
+    const c = cli();
+    await c.run('init', 'alice');
+    writeFileSync(join(c.p.dir, 'binary'), Buffer.from([0x68, 0x69, 0xff, 0xfe]));
+    writeFileSync(join(c.p.dir, 'nul'), 'secret-part\0more');
+    writeFileSync(join(c.p.dir, 'big'), 'secret-part'.repeat(20_000));
+    writeFileSync(join(c.p.dir, 'empty'), '');
+    for (const f of ['binary', 'nul', 'big', 'empty', 'missing']) expect(await c.run('set', 'API_KEY', '--file', f), f).toBe(1);
+    for (const bad of [['--file'], ['--multiline', 'x'], ['--file', 'a', 'b']]) expect(await c.run('set', 'API_KEY', ...bad)).toBe(1);
+    expect(c.printed()).not.toContain('secret-part');
+  });
+
   it('does not ask for a value it could not save', async () => {
     const c = cli();
     expect(await c.run('set', 'API_KEY')).toBe(1); // no store

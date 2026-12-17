@@ -4,16 +4,17 @@ import { CairnError } from './errors.js';
 
 /** Asks a person for a value without showing it. */
 export interface SecretInput {
-  read(prompt: string): Promise<string>;
+  /** One line, or with `lines` everything up to Ctrl-D. */
+  read(prompt: string, opts?: { lines?: boolean }): Promise<string>;
 }
 
 /**
- * Reads one line from the controlling terminal with echo off. Never from arguments or stdin, so the value does not
- * land in shell history, process listings or a script. One line only.
+ * Reads from the controlling terminal with echo off. Never from arguments or stdin, so the value does not
+ * land in shell history, process listings or a script. Takes one line unless asked for several.
  */
 export function ttyInput(): SecretInput {
   return {
-    read(prompt: string): Promise<string> {
+    read(prompt: string, { lines = false } = {}): Promise<string> {
       let fd: number;
       try {
         fd = openSync('/dev/tty', 'r+');
@@ -25,6 +26,7 @@ export function ttyInput(): SecretInput {
       writeSync(fd, `${prompt}: `);
       return new Promise((resolve, reject) => {
         let value = '';
+        let last = '';
         let done = false;
         const finish = (error: CairnError | null): void => {
           if (done) return;
@@ -43,14 +45,19 @@ export function ttyInput(): SecretInput {
           if (done) return;
           for (let i = 0; i < chunk.length; i++) {
             const c = chunk[i] as string;
-            if (c === '\r' || c === '\n') {
+            if (lines && c === '\u0004') return finish(null);
+            if (lines && (c === '\r' || c === '\n' || c === '\t')) {
+              // A terminal sends Enter, and the line ends of a paste, as \r. A paste of Windows text has both.
+              if (!(c === '\n' && last === '\r')) value += c === '\t' ? c : '\n';
+            } else if (c === '\r' || c === '\n') {
               const rest = chunk.slice(i + 1).replace(/^\n/, '');
-              return finish(rest ? new CairnError('multi-line', 'That was more than one line, which this prompt does not take. Nothing was saved.') : null);
+              return finish(rest ? new CairnError('multi-line', 'That was more than one line, which this prompt does not take. Nothing was saved. Use --multiline or --file for a value like a PEM key.') : null);
             }
-            if (c === '\u0003' || c === '\u0004') return finish(new CairnError('cancelled', 'Cancelled; nothing was saved.'));
-            if (c === '\u007f' || c === '\b') value = value.slice(0, -1);
+            else if (c === '\u0003' || c === '\u0004') return finish(new CairnError('cancelled', 'Cancelled; nothing was saved.'));
+            else if (c === '\u007f' || c === '\b') value = value.slice(0, -1);
             else if (c === '\u0015') value = ''; // Ctrl-U
             else if (c >= ' ') value += c;
+            last = c;
           }
         });
       });

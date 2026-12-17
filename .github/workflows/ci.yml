@@ -1,0 +1,55 @@
+name: CI
+on:
+  push:
+    branches: [main, 'cairn-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+# Third party actions are pinned to a commit, not a tag a maintainer can move. Dependabot proposes updates.
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      CAIRN_EXPECT_SANDBOX: '1' # skipping the sandbox tests is a failure here
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: bubblewrap, allowed to create user namespaces (Ubuntu 24.04 forbids it by default)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Every entry point loads from the built package
+        run: node scripts/smoke.mjs
+      - name: The command line works on a terminal, sandbox included
+        run: python3 -I scripts/terminal.py --unlock
+
+  no-sandbox:
+    # Without bubblewrap everything but the sandbox still works, and unlock refuses instead of running tasks in the open.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: sudo rm -f /usr/bin/bwrap
+      - run: npm test
+      - run: npm run build
+      - run: python3 -I scripts/terminal.py
+      - name: unlock refuses
+        run: if python3 -I scripts/terminal.py --unlock; then echo "it ran tasks with no sandbox"; exit 1; fi

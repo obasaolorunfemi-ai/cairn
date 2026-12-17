@@ -9,10 +9,10 @@ import { runViaAgent, serveAgent } from './agent.js';
 import { main, type CliDeps } from './cli.js';
 import { KeyFile, memoryIdentityStore } from './identity.js';
 import { loadManifest } from './manifest.js';
-import { formatMemberKey, keyFingerprint, memberKeyOf, parseMemberKey, serializeMembers, type MemberList } from './members.js';
+import { formatMemberKey, keyFingerprint, memberKeyOf, membersHash, parseMemberKey, serializeMembers, type MemberList } from './members.js';
 import type { Presence } from './presence.js';
 import { signingPublicKeys, signMessage } from './signing.js';
-import { addMember, initStore, inspectStore, MEMBERS_FILE, openStore, readMembers, removeMember, setSecret, STORE_FILE, type StoreContext } from './store.js';
+import { acceptOlderStore, addMember, initStore, inspectStore, MEMBERS_FILE, openStore, readMembers, removeMember, setSecret, STORE_FILE, type StoreContext } from './store.js';
 import { project, sink, tempDir } from './testkit.js';
 import { approvalKey, FileTrustStore } from './trust.js';
 
@@ -182,14 +182,82 @@ describe('member keys', () => {
   });
 });
 
-// Not stopped, and documented as such. If this starts failing, the limit has gone and the documents should say so.
-describe('limit: rolling back', () => {
-  it('an older store that a member really signed is accepted', () => {
-    const { dir, alice } = setup();
-    const old = readFileSync(join(dir, STORE_FILE));
-    setSecret(alice.ctx, 'API_KEY', 'rotated-value-123456');
-    writeFileSync(join(dir, STORE_FILE), old);
-    expect(openStore(alice.ctx)).toEqual({ API_KEY: REAL });
+describe('an older store put back', () => {
+  const NEW = 'rotated-value-123456';
+  function rolledBack() {
+    const s = setup();
+    const file = join(s.dir, STORE_FILE);
+    const old = readFileSync(file);
+    setSecret(s.alice.ctx, 'API_KEY', NEW);
+    const latest = readFileSync(file);
+    writeFileSync(file, old);
+    return { ...s, file, old, latest };
+  }
+
+  it('is refused for reading and for saving over, and the newest still opens', async () => {
+    const s = rolledBack();
+    expect(refusal(s.alice.ctx)).toBe('older-store');
+    expect(() => setSecret(s.alice.ctx, 'OTHER', 'some-other-value')).toThrow(/older/);
+    await expect(addMember(s.alice.ctx, yes, { name: 'bob', ...memberKeyOf(generateIdentity().identity) })).rejects.toMatchObject({ code: 'older-store' });
+    expect(readFileSync(s.file)).toEqual(s.old);
+    writeFileSync(s.file, s.latest);
+    expect(openStore(s.alice.ctx)).toEqual({ API_KEY: NEW });
+  });
+
+  it('is noticed by someone who only ever read the newer one', () => {
+    const s = setup();
+    const reader = { ...s.alice.ctx, trust: new FileTrustStore(tempDir('trust'), approvalKey(s.alice.identity)) };
+    const old = readFileSync(join(s.dir, STORE_FILE));
+    setSecret(s.alice.ctx, 'API_KEY', NEW);
+    reader.trust.allow(join(s.dir, MEMBERS_FILE), membersHash(readMembers(s.dir)));
+    openStore(reader);
+    writeFileSync(join(s.dir, STORE_FILE), old);
+    expect(refusal(reader)).toBe('older-store');
+  });
+
+  it('is used once a person accepts it, and going back again asks again', async () => {
+    const s = rolledBack();
+    await expect(acceptOlderStore(s.alice.ctx, { confirm: async () => false })).rejects.toMatchObject({ code: 'not-approved' });
+    expect(refusal(s.alice.ctx)).toBe('older-store');
+    let shown = '';
+    await acceptOlderStore(s.alice.ctx, { confirm: async (q) => ((shown = q), true) });
+    expect(shown).toContain('API_KEY');
+    expect(shown).not.toContain(REAL);
+    expect(openStore(s.alice.ctx)).toEqual({ API_KEY: REAL });
+    writeFileSync(s.file, s.latest);
+    expect(openStore(s.alice.ctx)).toEqual({ API_KEY: NEW });
+    writeFileSync(s.file, s.old);
+    expect(refusal(s.alice.ctx)).toBe('older-store');
+  });
+
+  it('cannot be let in by editing the record, which is signed', () => {
+    const s = rolledBack();
+    const file = join(s.alice.home, 'trust.json');
+    const records = JSON.parse(readFileSync(file, 'utf8')) as Record<string, { savedAt?: number; mac?: string }>;
+    const key = Object.keys(records).find((k) => k.startsWith('seen:'))!;
+    for (const forged of [{ ...records[key], savedAt: 0 }, { savedAt: 0 }, {}, null, { savedAt: 0, mac: '00'.repeat(32) }]) {
+      writeFileSync(file, JSON.stringify({ ...records, [key]: forged }));
+      expect(refusal(s.alice.ctx)).toBe('older-store');
+    }
+  });
+
+  it('a teammate whose clock is ahead does not lock everyone else out', () => {
+    const { dir, alice, list } = setup();
+    const ahead = new Date(Date.now() + 86_400_000).toISOString();
+    forge(dir, list, { claims: alice.identity, project: list.project, body: JSON.stringify({ project: list.project, savedAt: ahead, secrets: { API_KEY: REAL } }) });
+    openStore(alice.ctx);
+    setSecret(alice.ctx, 'API_KEY', NEW);
+    expect(Date.parse(inspectStore(alice.ctx).savedAt)).toBe(Date.parse(ahead) + 1);
+  });
+
+  // What this cannot do: there is nothing to compare with on first use, and the record is a file a program running as
+  // you can delete.
+  it('limit: is accepted where no newer store was ever used, or the record is gone', () => {
+    const s = rolledBack();
+    const file = join(s.alice.home, 'trust.json');
+    const records = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(records).filter(([k]) => !k.startsWith('seen:')))));
+    expect(openStore(s.alice.ctx)).toEqual({ API_KEY: REAL });
   });
 });
 

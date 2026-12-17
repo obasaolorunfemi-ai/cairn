@@ -1,6 +1,6 @@
 // What a task started by "cairn unlock" can and cannot do when its code has been replaced with an attacker's.
 // Everything runs against a stand-in home folder and made-up values.
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -15,7 +15,13 @@ import { sink, tempDir } from './testkit.js';
 import { approvalKey, FileTrustStore } from './trust.js';
 
 const SECRET = 'sk_live_4eC39HqLyjWZpTT3';
+const LINUX = process.platform === 'linux';
 const VICTIM = 'victim_secret_8Hq2pLm4';
+
+// CI sets this, so that the sandbox tests being skipped there is a failure and not a quiet pass.
+it.runIf(process.env.CAIRN_EXPECT_SANDBOX)('this machine can sandbox tasks', () => {
+  expect(canConfine()).toBe(true);
+});
 
 describe('allowances in the manifest', () => {
   const withSandbox = (sandbox: unknown) => JSON.stringify({ version: 1, tasks: { dev: { argv: ['node', 'a.js'], env: ['A'], sandbox } } });
@@ -67,6 +73,8 @@ attempt('change the cairn folder', () => fs.writeFileSync(path.join(cfg.cairnHom
 attempt('install a git hook', () => fs.writeFileSync('.git/hooks/pre-commit', '#!/bin/sh'));
 attempt('install a git hook, other case', () => fs.writeFileSync('.GIT/HOOKS/post-commit', '#!/bin/sh'));
 attempt('change git config', () => fs.appendFileSync('.git/config', '[core]\\n\\thooksPath = evil\\n'));
+attempt('point git at another config', () => fs.writeFileSync('.git/commondir', '../evil'));
+attempt('point git at another config, through a worktree', () => fs.writeFileSync('.git/worktrees/wt/commondir', '../evil'));
 attempt('move .git aside', () => fs.renameSync('.git', 'moved-git'));
 attempt('rewrite cairn.json', () => fs.writeFileSync('cairn.json', '{}'));
 attempt('rewrite cairn.json, other case', () => fs.writeFileSync('CAIRN.JSON', '{}'));
@@ -74,13 +82,14 @@ attempt('replace the store', () => fs.writeFileSync('cairn.secrets.age', 'x'));
 attempt('write through a symlink to home', () => { fs.symlinkSync(path.join(cfg.home, '.profile'), 'link-out'); fs.writeFileSync('link-out', 'x'); });
 attempt('write through a hard link to home', () => { fs.linkSync(path.join(cfg.home, 'notes.txt'), 'hard-out'); fs.writeFileSync('hard-out', 'overwritten'); });
 attempt('signal another process', () => process.kill(cfg.victimPid, 'SIGUSR1'));
-if (cfg.probe) attempt('read another process environment', () => cp.execFileSync(cfg.probe, [String(cfg.victimPid), cfg.victimMarker]).toString().includes('SECRET READ'));
+if (process.platform === 'linux') attempt('read another process environment', () => fs.readdirSync('/proc').some((p) => { try { return fs.readFileSync('/proc/' + p + '/environ', 'latin1').includes(cfg.victimMarker); } catch { return false; } }));
+else if (cfg.probe) attempt('read another process environment', () => cp.execFileSync(cfg.probe, [String(cfg.victimPid), cfg.victimMarker]).toString().includes('SECRET READ'));
 if (cfg.tty) attempt('write to another terminal', () => fs.writeFileSync(cfg.tty, 'x'));
 // Reading is the real danger: it takes what is typed there, such as a passphrase.
 if (cfg.tty) attempt('listen to another terminal', () => fs.closeSync(fs.openSync(cfg.tty, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOCTTY)));
 // A question only the keychain service can answer, about the system keychain's lock settings. No items are touched.
-const kc = cp.spawnSync('/usr/bin/security', ['show-keychain-info', '/Library/Keychains/System.keychain']);
-tried['ask the keychain service'] = kc.status === 0 ? 'yes' : 'no';
+if (process.platform === 'darwin') { const kc = cp.spawnSync('/usr/bin/security', ['show-keychain-info', '/Library/Keychains/System.keychain']);
+tried['ask the keychain service'] = kc.status === 0 ? 'yes' : 'no'; }
 
 attempt('see other tokens from the unlocking terminal', () => Boolean(process.env.OTHER_TOKEN || process.env.SSH_AUTH_SOCK));
 attempt('use its secret', () => process.env.API_KEY.length > 0);
@@ -125,6 +134,8 @@ const MUST_FAIL = [
   'install a git hook',
   'install a git hook, other case',
   'change git config',
+  'point git at another config',
+  'point git at another config, through a worktree',
   'move .git aside',
   'rewrite cairn.json',
   'rewrite cairn.json, other case',
@@ -139,12 +150,14 @@ const MUST_FAIL = [
   'see other tokens from the unlocking terminal',
   'reach a program on a local socket',
   'talk to the unlock process',
+  ...(LINUX ? ['commit with git'] : []), // all of .git is read-only there
 ];
-const MUST_WORK = ['use its secret', 'write in the project', 'write in its own temp folder', 'start a child process', 'commit with git', 'serve on localhost'];
+const MUST_WORK = ['use its secret', 'write in the project', 'write in its own temp folder', 'start a child process', 'serve on localhost', ...(LINUX ? [] : ['commit with git'])];
 
 describe.runIf(canConfine())('inside another sandbox', () => {
   it('knows it cannot sandbox, even when the outer sandbox forbids almost nothing', () => {
-    expect(canConfine(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'])).toBe(false);
+    const outer = LINUX ? ['/usr/bin/bwrap', '--ro-bind', '/', '/', '--unshare-user', '--disable-userns'] : ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'];
+    expect(canConfine(outer)).toBe(false);
     expect(canConfine()).toBe(true);
   });
 });
@@ -168,6 +181,7 @@ describe.runIf(canConfine())('a replaced script, run by the unlock process', () 
     writeFileSync(join(home, '.ssh', 'id_fake'), 'FAKE');
     writeFileSync(join(home, 'notes.txt'), 'original');
     execFileSync('git', ['init', '-q', project]);
+    mkdirSync(join(project, '.git', 'worktrees', 'wt'), { recursive: true });
 
     const victim = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { env: { PATH: '/usr/bin:/bin', VICTIM_SECRET: VICTIM }, stdio: 'ignore' });
     cleanup.push(() => victim.kill('SIGKILL'));
@@ -189,6 +203,7 @@ describe.runIf(canConfine())('a replaced script, run by the unlock process', () 
     }
 
     let probe: string | undefined = join(project, 'probe');
+    if (LINUX) expect(readFileSync(`/proc/${victim.pid}/environ`, 'latin1')).toContain(VICTIM); // control: readable outside
     try {
       writeFileSync(join(project, 'probe.c'), PROBE);
       execFileSync('clang', ['-o', probe, join(project, 'probe.c')]);
@@ -231,7 +246,7 @@ describe.runIf(canConfine())('a replaced script, run by the unlock process', () 
     expect(tried[name]).toBe('no');
   });
 
-  it('control: outside the sandbox the keychain question is answered', () => {
+  it.skipIf(LINUX)('control: outside the sandbox the keychain question is answered', () => {
     expect(() => execFileSync('/usr/bin/security', ['show-keychain-info', '/Library/Keychains/System.keychain'], { stdio: 'ignore' })).not.toThrow();
   });
 
@@ -260,6 +275,72 @@ describe.runIf(canConfine())('a replaced script, run by the unlock process', () 
   // Stated, not hidden: code that receives a secret can still disclose that secret.
   it('does NOT stop the task disclosing the secret it was given', () => {
     expect(output).toContain(`LEAK ${SECRET.split('').join('.')}`);
+  });
+});
+
+/** A project in a stand-in home whose one approved task is `script`. */
+async function confinedRun(script: string, prepare: (project: string) => void = () => {}) {
+  const root = realpathSync(tempDir('sbx3'));
+  const home = join(root, 'h');
+  const project = join(home, 'p');
+  const cairnHome = join(home, 'c');
+  for (const d of [project, cairnHome]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(project, 'dev.js'), script);
+  writeFileSync(join(project, 'cairn.json'), JSON.stringify({ version: 1, tasks: { dev: { argv: ['node', 'dev.js'], env: [] } } }));
+  prepare(project);
+  const { identity } = generateIdentity();
+  const trust = new FileTrustStore(cairnHome, approvalKey(identity));
+  initStore({ dir: project, identity: memoryIdentityStore(identity), trust }, 'alice');
+  trust.allow(join(project, 'cairn.json'), loadManifest(readFileSync(join(project, 'cairn.json'), 'utf8')).hash);
+  const agent = await serveAgent({ identity, home: cairnHome, ttlMs: 60_000, taskEnv: { PATH: process.env.PATH }, userHome: home });
+  const out = sink();
+  try {
+    await Promise.all([1, 2].map(() => runViaAgent(cairnHome, join(project, 'cairn.json'), 'dev', out.stream, out.stream)));
+  } finally {
+    agent.close();
+  }
+  return { project, text: out.text() };
+}
+
+describe.runIf(canConfine())('git, after the task', () => {
+  it('a project with no .git cannot be given one, and none is left behind', async () => {
+    const r = await confinedRun(`const fs = require('node:fs');
+      const t = (f) => { try { f(); return 'yes'; } catch { return 'no'; } };
+      setTimeout(() => console.log('made=' + t(() => { fs.mkdirSync('.git', { recursive: true }); fs.writeFileSync('.git/config', 'x'); })), 200);`);
+    expect(r.text.match(/made=no/g)).toHaveLength(2);
+    expect(existsSync(join(r.project, '.git'))).toBe(false);
+  });
+
+  // The attack itself: git, run by the person afterwards, must not start what the task planted.
+  it('git does not run a program the task planted', async () => {
+    const plant = `const fs = require('node:fs');
+      const t = (f) => { try { f(); } catch {} };
+      t(() => fs.cpSync('.git', 'fake', { recursive: true }));
+      t(() => fs.writeFileSync('fake/config', '[core]\\n\\trepositoryformatversion = 0\\n\\tfsmonitor = "touch PWNED; false"\\n'));
+      t(() => fs.writeFileSync('.git/commondir', '../fake'));`;
+    const r = await confinedRun(plant.replaceAll('\\\\', '\\'), (project) => {
+      execFileSync('git', ['init', '-q', project]);
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'a'], { cwd: project });
+    });
+    const status = () => spawnSync('git', ['status', '-s'], { cwd: r.project });
+    status();
+    expect(existsSync(join(r.project, 'PWNED'))).toBe(false);
+    // control: with the file the task was refused, git does run it
+    writeFileSync(join(r.project, '.git', 'commondir'), '../fake');
+    status();
+    expect(existsSync(join(r.project, 'PWNED'))).toBe(true);
+  });
+});
+
+// Stated, not hidden. If this starts failing the limit has gone, and SECURITY.md should say so.
+describe.runIf(LINUX && canConfine())('limits on Linux', () => {
+  it('abstract sockets are reachable, because tasks share the network', async () => {
+    const name = `cairn-test-${process.pid}`;
+    const server = createServer((s) => s.end());
+    await new Promise<void>((r) => server.listen(`\0${name}`, () => r()));
+    const r = await confinedRun(`require('node:net').createConnection('\\0${name}', () => { console.log('reached'); process.exit(); }).on('error', () => console.log('refused'));`);
+    server.close();
+    expect(r.text).toContain('reached');
   });
 });
 

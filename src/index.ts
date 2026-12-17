@@ -33,6 +33,7 @@ export {
   readMembers,
   membersApproved,
   approveMembers,
+  acceptOlderStore,
   addMember,
   removeMember,
   storeSource,

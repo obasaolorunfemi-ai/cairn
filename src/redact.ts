@@ -50,8 +50,23 @@ function base64Variants(bytes: Buffer): string[] {
   return out;
 }
 
-/** Every form of a value that Cairn recognises in output: raw, reversed, hex, base64 (all alignments), URL, JSON-escaped. */
+// A line of a multi-line value that gives nothing away by itself: too short, or a PEM header such as "-----BEGIN KEY-----".
+const MIN_LINE = 8;
+const isSecretLine = (line: string): boolean => line.length >= MIN_LINE && !/^-----[A-Z0-9 ]+-----$/.test(line);
+
+/**
+ * Every form of a value that Cairn recognises in output: raw, reversed, hex, base64 (all alignments), URL, JSON-escaped.
+ * Each line of a multi-line value counts too, because programs indent, prefix and re-wrap what they print.
+ */
 export function variantsOf(value: string): string[] {
+  const set = new Set(formsOf(value));
+  // "\\n" written out, as in a key held in JSON or squeezed onto one line, also ends a line.
+  const lines = value.split(/\r\n|\r|\n|\\n/);
+  if (lines.length > 1) for (const line of lines.map((l) => l.trim())) if (isSecretLine(line)) for (const f of formsOf(line)) set.add(f);
+  return [...set];
+}
+
+function formsOf(value: string): string[] {
   const bytes = Buffer.from(value, 'utf8');
   const set = new Set<string>([value]);
   const add = (s: string): void => {
@@ -85,6 +100,8 @@ export function createRedactor(secrets: Record<string, string>, opts: RedactorOp
   const variants = [...labelOf.keys()].sort((a, b) => b.length - a.length);
   const source = variants.length ? variants.map(escapeRe).join('|') : null;
   const maxLen = variants[0]?.length ?? 0;
+  const byFirst = new Map<string, string[]>(); // a PEM key has hundreds of forms; only look at those that could match
+  for (const v of variants) byFirst.set(v[0] as string, [...(byFirst.get(v[0] as string) ?? []), v]);
 
   const replaceAll = (text: string): string =>
     source ? text.replace(new RegExp(source, 'g'), (m) => labelOf.get(m) ?? '[redacted]') : text;
@@ -104,8 +121,10 @@ export function createRedactor(secrets: Record<string, string>, opts: RedactorOp
   /** Length of the longest tail of `buf` that is the beginning (not the whole) of some variant. */
   const partialSuffix = (buf: string): number => {
     for (let len = Math.min(buf.length, maxLen - 1); len > 0; len--) {
+      const candidates = byFirst.get(buf[buf.length - len] as string);
+      if (!candidates) continue;
       const tail = buf.slice(buf.length - len);
-      if (variants.some((v) => v.length > len && v.startsWith(tail))) return len;
+      if (candidates.some((v) => v.length > len && v.startsWith(tail))) return len;
     }
     return 0;
   };

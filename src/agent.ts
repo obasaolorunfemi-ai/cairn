@@ -121,7 +121,7 @@ export async function runViaAgent(home: string, manifestPath: string, task: stri
 export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<void>; close: () => void }> {
   // Fail closed: never run tasks unsandboxed unless that was asked for.
   if (!o.unconfined && !canConfine()) {
-    throw new CairnError('no-sandbox', 'This machine cannot sandbox the tasks (that needs macOS, and cannot be done from inside another sandbox). "cairn unlock --no-sandbox" runs them without one: only do that if nothing you distrust can edit your code.');
+    throw new CairnError('no-sandbox', `This machine cannot sandbox the tasks${process.platform === 'linux' ? ': that needs bubblewrap (the "bwrap" program), allowed to create user namespaces' : ''}. It cannot be done from inside another sandbox. "cairn unlock --no-sandbox" runs them without one: only do that if nothing you distrust can edit your code.`);
   }
   const confine = o.unconfined ? undefined : { userHome: o.userHome ?? homedir(), cairnHome: o.home };
   const path = socketPath(o.home);

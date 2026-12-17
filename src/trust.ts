@@ -8,6 +8,12 @@ export interface TrustStore {
   isTrusted(manifestPath: string, hash: string): boolean;
   allow(manifestPath: string, hash: string): void;
   revoke(manifestPath: string): void;
+  /**
+   * When the newest store used at this path was saved, in milliseconds. Null if none has been used here.
+   * A trust store without these two methods does not notice an older store being put back.
+   */
+  newestSeen?(storePath: string): number | null;
+  recordSeen?(storePath: string, savedAt: number): void;
 }
 
 interface Entry {
@@ -87,6 +93,28 @@ export class FileTrustStore implements TrustStore {
     writeFileSync(tmp, JSON.stringify(all, null, 2) + '\n', { mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.file);
+  }
+
+  private seenMac(path: string, savedAt: number): string {
+    // The leading word keeps this from ever passing as an approval, whose signed list starts with a path.
+    return this.key ? createHmac('sha256', this.key).update(JSON.stringify(['seen', path, savedAt])).digest('hex') : '';
+  }
+
+  newestSeen(storePath: string): number | null {
+    const path = this.pathKey(storePath);
+    const entry = (this.read() as Record<string, unknown> | null)?.[`seen:${path}`] as { savedAt?: unknown; mac?: unknown } | undefined;
+    if (entry === undefined) return null;
+    const savedAt = entry?.savedAt;
+    // A record this key did not sign was edited. Infinity makes every store count as older, so a person is asked.
+    if (typeof savedAt !== 'number' || (this.key && entry.mac !== this.seenMac(path, savedAt))) return Infinity;
+    return savedAt;
+  }
+
+  recordSeen(storePath: string, savedAt: number): void {
+    const all = (this.read() ?? {}) as Record<string, unknown>;
+    const path = this.pathKey(storePath);
+    all[`seen:${path}`] = { savedAt, mac: this.seenMac(path, savedAt) };
+    this.write(all as Record<string, Entry>);
   }
 
   allow(manifestPath: string, hash: string): void {

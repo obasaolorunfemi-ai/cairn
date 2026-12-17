@@ -11,7 +11,9 @@ import { lintManifest, loadManifest, manifestHash, parseManifest } from './manif
 import { describeMembers, formatMemberKey, keyFingerprint, memberKeyOf, parseMemberKey, type MemberKey } from './members.js';
 import { ttyPresence, type Presence } from './presence.js';
 import { runTask } from './run.js';
+import { displayReachable } from './sandbox.js';
 import {
+  acceptOlderStore,
   addMember,
   approveMembers,
   initStore,
@@ -33,6 +35,8 @@ const HELP = `cairn: run tasks with secrets, without displaying them
 Set up
   cairn init <your-name>              create a store here, with you as its only member
   cairn set <NAME>                    save a value (typed at a hidden prompt)
+                                        --multiline to paste several lines, such as a PEM key
+                                        --file <path> to copy it from a file
   cairn unset <NAME>                  delete a value
   cairn list                          the names in the store (never the values)
 
@@ -41,8 +45,9 @@ Use
   cairn allow [cairn.json]            approve the manifest as it is now (needs a person at a terminal)
   cairn run <task>                    run a task with its secrets
   cairn unlock [--hours N]            enter your passphrase once; approved tasks then run without it, sandboxed (8 hours)
-               [--no-sandbox]         run those tasks with no sandbox (needed off macOS)
+               [--no-sandbox]         run those tasks with no sandbox
   cairn lock                          end that now
+  cairn accept-older                  use a store older than the last one used here (needs a person)
   cairn doctor                        look for plaintext .env files and missing protections
 
 Team
@@ -103,6 +108,15 @@ function memberKeyFrom(d: CliDeps, given: string): MemberKey {
     throw new CairnError('bad-member-key', 'That is neither a member key nor a file holding one.');
   }
   return parseMemberKey(text);
+}
+
+/** A value from a file, exactly as it is. */
+function readValueFile(path: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+  } catch {
+    throw new CairnError('bad-value-file', 'That file cannot be read, or is not text. Nothing was saved.');
+  }
 }
 
 const keyFile = (d: CliDeps): KeyFile => new KeyFile(d.home, d.logN);
@@ -185,8 +199,13 @@ export async function main(
         return 0;
       }
       case 'set': {
-        if (!arg) throw usage('cairn set <NAME>');
-        if (rest.length > 1 || arg.includes('=')) {
+        const how = 'cairn set <NAME> [--multiline | --file <path>]';
+        if (!arg || arg.startsWith('-')) throw usage(how);
+        const [, flag, path] = rest;
+        const lines = flag === '--multiline' && rest.length === 2;
+        const fromFile = flag === '--file' && rest.length === 3;
+        if ((flag === '--file' || flag === '--multiline') && !lines && !fromFile) throw usage(how);
+        if ((rest.length > 1 && !lines && !fromFile) || arg.includes('=')) {
           throw new CairnError(
             'value-on-command-line',
             'Do not put the value on the command line: it is now in your shell history, so treat it as exposed. Run "cairn set <NAME>" and type it at the prompt.',
@@ -195,7 +214,12 @@ export async function main(
         readMembers(d.cwd); // no store: say so before asking for anything
         const ctx = context(d, await unlockKey(d));
         secretNames(ctx); // fail before asking for a value that could not be saved
-        setSecret(ctx, arg, await d.input.read(`Value for ${arg} (hidden)`));
+        if (fromFile) {
+          setSecret(ctx, arg, readValueFile(resolve(d.cwd, path as string)));
+          io.out(`✓ ${arg} saved from the file. That file is still there in plaintext: delete it, or move it somewhere safe.\n`);
+          return 0;
+        }
+        setSecret(ctx, arg, await (lines ? d.input.read(`Value for ${arg} (hidden; paste it, then press Enter and Ctrl-D)`, { lines }) : d.input.read(`Value for ${arg} (hidden)`)));
         io.out(`✓ ${arg} saved.\n`);
         return 0;
       }
@@ -212,6 +236,13 @@ export async function main(
         const names = Object.keys(secrets).sort();
         io.out(names.length ? `${names.join('\n')}\n` : 'The store is empty.\n');
         io.err(`Last saved by ${savedBy}, ${new Date(savedAt).toLocaleString()}.\n`);
+        return 0;
+      }
+      case 'accept-older': {
+        if (rest.length) throw usage('cairn accept-older');
+        readMembers(d.cwd);
+        const { savedBy, savedAt } = await acceptOlderStore(context(d, await unlockKey(d)), d.presence);
+        io.out(`✓ using the store ${savedBy} saved, ${new Date(savedAt).toLocaleString()}.\n`);
         return 0;
       }
       case 'whoami': {
@@ -266,6 +297,7 @@ export async function main(
             ? '! No sandbox: a program that can edit your code and ask for a task can do anything you can.\n'
             : '  Those tasks are sandboxed: they can write only in the project and cannot read the rest of your home folder.\n',
         );
+        if (!unconfined && displayReachable()) io.out('! Your X11 display can be reached from inside the sandbox, and a program there could type into your other windows. SECURITY.md says more.\n');
         return 0;
       }
       case 'lock': {

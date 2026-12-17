@@ -84,3 +84,42 @@ describe('redact: streaming', () => {
     expect(s.flush()).toBe('');
   });
 });
+
+describe('redact: values of several lines', () => {
+  const line = (c: string) => `${c}IIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7${c.repeat(12)}`;
+  const body = ['M', 'N', 'O'].map(line);
+  const pem = `-----BEGIN PRIVATE KEY-----\n${body.join('\n')}\nshortEnd=\n-----END PRIVATE KEY-----\n`;
+  const p = createRedactor({ PEM: pem });
+  const clean = (out: string) => [...body, 'shortEnd='].forEach((l) => expect(out).not.toContain(l));
+
+  it('is one label when printed as it is', () => {
+    expect(p.redact(`key: ${pem}done`)).toBe('key: [cairn:PEM]done');
+  });
+
+  it('is caught line by line when indented, prefixed, joined or given other line ends', () => {
+    for (const out of [pem.replace(/^/gm, '  '), pem.replace(/^/gm, '[web] '), pem.replaceAll('\n', '\r\n'), pem.replaceAll('\n', ''), body[1] as string, JSON.stringify({ pem })]) clean(p.redact(out));
+  });
+
+  it('is caught when the value holds its line ends as \\n and a program prints real ones, and the reverse', () => {
+    const escaped = createRedactor({ PEM: pem.trim().replaceAll('\n', '\\n') });
+    clean(escaped.redact(pem));
+    clean(p.redact(pem.replaceAll('\n', '\\n')));
+  });
+
+  it('leaves the public header lines and unrelated text alone', () => {
+    expect(p.redact('-----BEGIN PRIVATE KEY-----')).toBe('-----BEGIN PRIVATE KEY-----');
+    expect(p.redact('Listening on 3000')).toBe('Listening on 3000');
+  });
+
+  it('never shows a line however the output is cut up', () => {
+    const text = `a ${pem} b ${pem.replace(/^/gm, '> ')} c ${body[0]}`;
+    for (let size = 1; size < 90; size += 4) {
+      const s = p.stream();
+      let out = '';
+      for (let i = 0; i < text.length; i += size) out += s.write(text.slice(i, i + size));
+      out += s.flush();
+      clean(out);
+      expect(out).toBe(p.redact(text));
+    }
+  });
+});

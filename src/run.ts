@@ -7,7 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { CairnError } from './errors.js';
 import { loadManifest } from './manifest.js';
 import { createRedactor } from './redact.js';
-import { confinedCommand, confinedEnv, type Confinement } from './sandbox.js';
+import { confinedCommand, confinedEnv, holdGitPlace, type Confinement } from './sandbox.js';
 import type { SecretSource } from './source.js';
 import type { TrustStore } from './trust.js';
 
@@ -24,7 +24,7 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Start the task in its own process group with no input, so that stopping it also stops what it started. */
   detached?: boolean;
-  /** Run the task inside the sandbox (macOS), with a minimal environment and its own temporary folder. */
+  /** Run the task inside the sandbox, with a minimal environment and its own temporary folder. */
   confine?: Confinement;
 }
 
@@ -71,11 +71,15 @@ export async function runTask(o: RunOptions): Promise<number> {
   const out = o.stdout ?? process.stdout;
   const err = o.stderr ?? process.stderr;
 
+  let releaseGit = (): void => {};
   const cleanup = (): void => {
+    releaseGit();
+    releaseGit = () => {};
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   };
   let command = { file: task.argv[0] as string, args: task.argv.slice(1) };
   try {
+    if (o.confine && tmp) releaseGit = holdGitPlace(dirname(path));
     if (o.confine && tmp) command = confinedCommand(task.argv, { ...o.confine, project: dirname(path), tmp, allow: task.sandbox ?? {} });
   } catch (e) {
     cleanup();

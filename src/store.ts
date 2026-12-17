@@ -7,9 +7,10 @@
 // list is never encrypted to unnoticed, and a store not signed by an approved member is refused, so someone who can
 // write to the repository cannot swap in values of their own.
 //
-// Limit: anyone who can write to the repository can still put back an older store that a current member really did
-// sign, which rolls values back.
-import { randomBytes } from 'node:crypto';
+// An older store that a member really did sign is still genuine, so a signature cannot show it was put back. Each
+// machine therefore remembers when the newest store it used was saved, and refuses an older one until a person accepts
+// it. Limit: a machine that has never used this store has nothing to compare it with.
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AgeError, decrypt, encrypt } from './age/format.js';
@@ -26,6 +27,7 @@ export const MEMBERS_FILE = 'cairn.members.json';
 
 export type Secrets = Record<string, string>;
 
+const MAX_VALUE = 100 * 1024;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function checkName(name: string): void {
@@ -37,10 +39,13 @@ function checkName(name: string): void {
 const SIGNED = 'cairn/store/v1\0';
 const SAVED_AT = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
 
-/** Sign a set of secrets as `identity`, then encrypt to every member. */
-export function sealStore(secrets: Secrets, identity: string, list: MemberList): Buffer {
+/**
+ * Sign a set of secrets as `identity`, then encrypt to every member. `after` is when the store this replaces was saved:
+ * the new one is always dated later, even if that member's clock was ahead of this one.
+ */
+export function sealStore(secrets: Secrets, identity: string, list: MemberList, after = 0): Buffer {
   for (const name of Object.keys(secrets)) checkName(name);
-  const body = JSON.stringify({ project: list.project, savedAt: new Date().toISOString(), secrets });
+  const body = JSON.stringify({ project: list.project, savedAt: new Date(Math.max(Date.now(), after + 1)).toISOString(), secrets });
   const { ed, mldsa } = signMessage(identity, Buffer.from(SIGNED + body));
   const file = { version: 2, body, signer: signingPublicKeys(identity).toString('base64'), sig: { ed: ed.toString('base64'), mldsa: mldsa.toString('base64') } };
   return encrypt(Buffer.from(JSON.stringify(file)), list.members.map((m) => m.recipient));
@@ -96,7 +101,7 @@ export function unsealStore(bytes: Uint8Array, identity: string, list: MemberLis
   const body = parse(file.body);
   if (body.project !== list.project) throw refused('wrong-project', 'The store was saved for a different project.');
   const s = body.secrets;
-  if (typeof body.savedAt !== 'string' || !SAVED_AT.test(body.savedAt) || typeof s !== 'object' || s === null || Array.isArray(s)) throw bad;
+  if (typeof body.savedAt !== 'string' || !SAVED_AT.test(body.savedAt) || Number.isNaN(Date.parse(body.savedAt)) || typeof s !== 'object' || s === null || Array.isArray(s)) throw bad;
   if (!Object.entries(s).every(([k, v]) => ENV_NAME.test(k) && typeof v === 'string')) throw bad;
   return { secrets: s as Secrets, savedBy: author.name, savedAt: body.savedAt };
 }
@@ -149,9 +154,37 @@ function approvedMembers(ctx: StoreContext): MemberList {
   return list;
 }
 
-function readStore(ctx: StoreContext, list: MemberList): StoreContents {
+function readStore(ctx: StoreContext, list: MemberList, acceptOlder = false): StoreContents {
   if (!existsSync(storePath(ctx.dir))) throw new CairnError('no-store', 'There is no store here. Run "cairn init <your-name>".');
-  return unsealStore(readFileSync(storePath(ctx.dir)), myIdentity(ctx), list);
+  const contents = unsealStore(readFileSync(storePath(ctx.dir)), myIdentity(ctx), list);
+  const savedAt = Date.parse(contents.savedAt);
+  const newest = ctx.trust.newestSeen?.(storePath(ctx.dir)) ?? null;
+  if (newest !== null && savedAt < newest) {
+    if (!acceptOlder) {
+      throw new CairnError(
+        'older-store',
+        `This store is older than one already used here: ${contents.savedBy} saved it ${contents.savedAt}${Number.isFinite(newest) ? `, and the newest used here was saved ${new Date(newest).toISOString()}` : ''}. ` +
+          `Someone may have put old values back, so nothing in it was used. Pull the latest ${STORE_FILE}; if you meant to go back, say by switching branch, run "cairn accept-older".`,
+      );
+    }
+  } else if (savedAt !== newest) ctx.trust.recordSeen?.(storePath(ctx.dir), savedAt);
+  return contents;
+}
+
+/** A person accepts a store older than the newest used here. Going back again later, even to this one, asks again. */
+export async function acceptOlderStore(ctx: StoreContext, presence: Presence): Promise<StoreContents> {
+  const contents = readStore(ctx, approvedMembers(ctx), true);
+  const savedAt = Date.parse(contents.savedAt);
+  const newest = ctx.trust.newestSeen?.(storePath(ctx.dir)) ?? null;
+  if (newest === null || savedAt >= newest) return contents; // not older: nothing to accept
+  const names = Object.keys(contents.secrets).sort().join(', ') || 'none';
+  const ok = await presence.confirm(
+    `${contents.savedBy} saved this store ${contents.savedAt}. A newer one has been used here, so these may be old values: ${names}.\nUse it anyway?`,
+    createHash('sha256').update(readFileSync(storePath(ctx.dir))).digest('hex').slice(0, 8),
+  );
+  if (!ok) throw new CairnError('not-approved', 'Not accepted; nothing changed.');
+  ctx.trust.recordSeen?.(storePath(ctx.dir), savedAt);
+  return contents;
 }
 
 /** The secrets, and who last saved them. */
@@ -162,24 +195,31 @@ export const openStore = (ctx: StoreContext): Secrets => inspectStore(ctx).secre
 /** Names only. */
 export const secretNames = (ctx: StoreContext): string[] => Object.keys(openStore(ctx)).sort();
 
-function write(ctx: StoreContext, secrets: Secrets, list: MemberList): void {
-  writeAtomic(storePath(ctx.dir), sealStore(secrets, myIdentity(ctx), list));
+/** Save, dated after `previous`, the store being replaced. */
+function write(ctx: StoreContext, secrets: Secrets, list: MemberList, previous?: StoreContents): void {
+  const sealed = sealStore(secrets, myIdentity(ctx), list, previous ? Date.parse(previous.savedAt) : 0);
+  writeAtomic(storePath(ctx.dir), sealed);
+  ctx.trust.recordSeen?.(storePath(ctx.dir), Date.parse(unsealStore(sealed, myIdentity(ctx), list).savedAt));
 }
 
 export function setSecret(ctx: StoreContext, name: string, value: string): void {
   checkName(name);
   if (value.length === 0) throw new CairnError('empty-value', `No value was given for ${name}; nothing changed.`);
+  // Values reach a task as environment variables, which end at a NUL and which Linux caps at 128 KB each.
+  if (value.includes('\0')) throw new CairnError('bad-value', `The value for ${name} is not text; nothing changed.`);
+  if (Buffer.byteLength(value) > MAX_VALUE) throw new CairnError('bad-value', `The value for ${name} is over ${MAX_VALUE / 1024} KB, too large for an environment variable; nothing changed.`);
   const list = approvedMembers(ctx);
-  write(ctx, { ...readStore(ctx, list).secrets, [name]: value }, list);
+  const previous = readStore(ctx, list);
+  write(ctx, { ...previous.secrets, [name]: value }, list, previous);
 }
 
 export function unsetSecret(ctx: StoreContext, name: string): boolean {
   checkName(name);
   const list = approvedMembers(ctx);
-  const { secrets } = readStore(ctx, list);
-  if (!Object.hasOwn(secrets, name)) return false;
-  delete secrets[name];
-  write(ctx, secrets, list);
+  const previous = readStore(ctx, list);
+  if (!Object.hasOwn(previous.secrets, name)) return false;
+  const { [name]: _gone, ...rest } = previous.secrets;
+  write(ctx, rest, list, previous);
   return true;
 }
 
@@ -208,9 +248,9 @@ export async function approveMembers(ctx: StoreContext, presence: Presence): Pro
 }
 
 async function changeMembers(ctx: StoreContext, presence: Presence, question: string, current: MemberList, next: MemberList): Promise<void> {
-  const { secrets } = readStore(ctx, current); // before asking: fail early if we cannot re-encrypt
+  const previous = readStore(ctx, current); // before asking: fail early if we cannot re-encrypt
   await confirmMembers(presence, question, next);
-  write(ctx, secrets, next);
+  write(ctx, previous.secrets, next, previous);
   writeAtomic(membersPath(ctx.dir), serializeMembers(next));
   ctx.trust.allow(membersPath(ctx.dir), membersHash(next));
 }

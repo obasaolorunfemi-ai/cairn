@@ -1,0 +1,44 @@
+name: Release
+# Push a tag like v0.1.0 to publish. The tag must match the version in package.json.
+# Published with npm trusted publishing: npm trusts this repository and this workflow file (release.yml), so no token is
+# stored or passed. It needs npm 11.5.1 or newer, which Node 24 includes.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write   # lets npm check which workflow this is (trusted publishing) and record where the package was built (provenance)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # A protected environment: in the repository's Settings > Environments, create `npm-publish` and add yourself as a required reviewer,
+    # so a pushed tag waits for a human before anything is published.
+    environment: npm-publish
+    env:
+      CAIRN_EXPECT_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: npm is new enough for trusted publishing
+        run: node -e "const [a,b,c]=require('child_process').execSync('npm -v').toString().trim().split('.').map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error('npm '+a+'.'+b+'.'+c+' is too old for trusted publishing (needs 11.5.1)'); process.exit(1); } console.log('npm', a+'.'+b+'.'+c)"
+      - name: bubblewrap, so the sandbox tests run
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - name: Tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: npm run build
+      - name: Every entry point loads from the built package
+        run: node scripts/smoke.mjs
+      - name: The command line works on a terminal
+        run: python3 -I scripts/terminal.py --unlock
+      - run: npm publish --access public

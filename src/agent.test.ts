@@ -7,13 +7,14 @@ import { agentStatus, lockAgent, runViaAgent, serveAgent, socketPath, startAgent
 import { memoryIdentityStore } from './identity.js';
 import { loadManifest } from './manifest.js';
 import { runTask } from './run.js';
+import { canConfine } from './sandbox.js';
 import { initStore, setSecret, storeSource } from './store.js';
 import { project, sink, tempDir } from './testkit.js';
 import { approvalKey, FileTrustStore } from './trust.js';
 
 const SECRET = 'sk_live_4eC39HqLyjWZpTT3';
 /** Elsewhere there is no sandbox to test; the rest of the behaviour is the same. */
-const MAC = process.platform === 'darwin';
+const CONFINED = canConfine();
 
 const SCRIPTS = {
   'show.js': "process.stdout.write('dir=' + process.cwd().split('/').pop() + ' key=' + process.env.API_KEY + ' len=' + process.env.API_KEY.length + ' extra=' + (process.env.INJECTED ?? 'none') + '\\n'); process.exitCode = 3;",
@@ -41,7 +42,7 @@ function setup() {
 }
 
 async function unlock(s: ReturnType<typeof setup>, ttlMs = 60_000) {
-  const agent = await serveAgent({ identity: s.identity, home: s.trustHome, ttlMs, taskEnv: { PATH: process.env.PATH }, unconfined: !MAC });
+  const agent = await serveAgent({ identity: s.identity, home: s.trustHome, ttlMs, taskEnv: { PATH: process.env.PATH }, unconfined: !CONFINED });
   agents.push(agent.close);
   return agent;
 }
@@ -159,7 +160,7 @@ describe('the unlocked process', () => {
     expect(statSync(s.trustHome).mode & 0o777).toBe(0o700);
     const status = await agentStatus(s.trustHome);
     expect(status!.until).toBeGreaterThan(Date.now());
-    expect(status!.confined).toBe(MAC);
+    expect(status!.confined).toBe(CONFINED);
   });
 
   it('takes no environment or arguments from the caller', async () => {
