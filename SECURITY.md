@@ -61,7 +61,7 @@ Each save is signed with the saver's Ed25519 and ML-DSA-65 keys, over the secret
 
 A signature shows who saved a store, not that it is the latest. Cairn refuses an older one (`older-store`), for reading and for saving over, until a person runs `cairn accept-older`. It has two things to compare with:
 
-- **Git history** (`src/git.ts`). Every version of the store in the commits the branch leads to, and in those that it or the remote branch it follows led to before being moved back. Versions count only if an approved member signed them, so a false newer one cannot be planted. This works in a new clone.
+- **Git history** (`src/git.ts`). Every version of the store in the commits the branch leads to, and in those that it or the remote branch it follows led to before being moved back. Versions count only if an approved member signed them, so a false newer one cannot be planted. This works in a new clone. If git cannot read the whole of it (a damaged or partial clone, or a history too slow to read), the store is refused rather than assumed to be the latest. A shallow clone is complete as far as git can tell, so it is not refused.
 - **This machine's record** of the newest store used at that path, signed like an approval.
 
 A store older than the record, committed on a branch whose history never had the newer one, while git still has the newer one on another branch, is what switching branch looks like. Cairn then warns and carries on, without lowering the record. So someone who can push can offer a branch with old values, and you would have to switch to it and pass the warning. Each save is dated later than the store it replaces, so one member's fast clock does not shut the others out; members still on 0.1.0 do not do this.

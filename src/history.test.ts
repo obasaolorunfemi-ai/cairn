@@ -1,6 +1,6 @@
 // Telling a store put back from a person switching branch, with real git repositories.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { generateIdentity } from './age/keys.js';
@@ -75,7 +75,7 @@ describe('switching branch', () => {
     git(r.dir, 'switch', '-q', 'main');
     writeFileSync(join(r.dir, STORE_FILE), r.oldStore);
     commit(r.dir, 'sneak it back');
-    expect(() => openStore(r.ctx)).toThrow(/not the latest/);
+    expect(() => openStore(r.ctx)).toThrow(/not known to be the latest/);
   });
 });
 
@@ -86,7 +86,7 @@ describe('an older store put back', () => {
     commit(r.dir, 'harmless looking change');
     for (let i = 0; i < 3; i++) commit(r.dir, 'more work');
     const c = clone(r.dir, r.identity);
-    expect(() => openStore(c.ctx)).toThrow(/in this branch's history/);
+    expect(() => openStore(c.ctx)).toThrow(/in this branch.s history/);
   });
 
   it('is refused when the history came through a merge', () => {
@@ -95,7 +95,7 @@ describe('an older store put back', () => {
     commit(r.dir, 'other work');
     git(r.dir, 'merge', '-q', '-s', 'ours', '-m', 'merge', 'main'); // keeps the old store, with the new one in its history
     const c = clone(r.dir, r.identity, '--branch', 'old');
-    expect(() => openStore(c.ctx)).toThrow(/in this branch's history/);
+    expect(() => openStore(c.ctx)).toThrow(/in this branch.s history/);
   });
 
   it('is refused when the remote branch was rewritten to drop the newer one', () => {
@@ -106,16 +106,16 @@ describe('an older store put back', () => {
     git(r.dir, 'reset', '-q', '--hard', 'HEAD~1');
     git(c.dir, 'fetch', '-q');
     git(c.dir, 'reset', '-q', '--hard', 'origin/main');
-    expect(() => openStore(c.ctx)).toThrow(/not the latest/);
+    expect(() => openStore(c.ctx)).toThrow(/not known to be the latest/);
     // and the same through a new local branch that follows the remote one
     git(c.dir, 'switch', '-q', '-c', 'fresh', '--track', 'origin/main');
-    expect(() => openStore(c.ctx)).toThrow(/not the latest/);
+    expect(() => openStore(c.ctx)).toThrow(/not known to be the latest/);
   });
 
   it('is refused in the working folder, without a commit', () => {
     const r = repo();
     writeFileSync(join(r.dir, STORE_FILE), r.oldStore);
-    expect(() => openStore(r.ctx)).toThrow(/not the latest/);
+    expect(() => openStore(r.ctx)).toThrow(/not known to be the latest/);
   });
 
   it('can be accepted by a person, once, though the newer one stays in history', async () => {
@@ -126,6 +126,33 @@ describe('an older store put back', () => {
     expect(value(r.ctx)).toBe(OLD);
     setSecret(r.ctx, 'OTHER', 'another-value');
     expect(value(r.ctx)).toBe(OLD);
+  });
+
+  it('is refused in a fresh clone of a history padded with more junk than can be read at once', () => {
+    const r = repo();
+    for (let i = 0; i < 40; i++) {
+      writeFileSync(join(r.dir, STORE_FILE), Buffer.alloc(31 * 1024 * 1024, i + 1)); // tiny once git has packed it
+      commit(r.dir, 'junk');
+    }
+    writeFileSync(join(r.dir, STORE_FILE), r.oldStore);
+    commit(r.dir, 'sneak it back');
+    const c = clone(r.dir, r.identity);
+    expect(() => openStore(c.ctx)).toThrow(/not known to be the latest/);
+  }, 120_000);
+
+  it('cannot be told when the history is damaged, so a person is asked', async () => {
+    const r = repo();
+    const c = clone(r.dir, r.identity);
+    git(c.dir, 'commit', '-q', '--allow-empty', '-m', 'on top');
+    const parent = git(c.dir, 'rev-parse', 'HEAD~2');
+    const loose = join(c.dir, '.git', 'objects', parent.slice(0, 2), parent.slice(2));
+    const pack = join(c.dir, '.git', 'objects', 'pack');
+    const moved = tempDir('pack');
+    execFileSync('sh', ['-c', 'mv "$1"/* "$2" && for p in "$2"/*.pack; do git -C "$3" unpack-objects -q < "$p"; done', 'sh', pack, moved, c.dir], { stdio: 'ignore' });
+    rmSync(loose, { force: true });
+    expect(() => openStore(c.ctx)).toThrow(/history could not be read in full/);
+    await acceptOlderStore(c.ctx, { confirm: async () => true });
+    expect(value(c.ctx)).toBe(NEW);
   });
 
   it('limit: a clone of a history rewritten before you first saw it looks complete', () => {
@@ -149,6 +176,6 @@ it('works in a subfolder, and where git settings would start programs', () => {
   for (const k of ['core.fsmonitor', 'core.pager', 'gpg.program', 'core.sshCommand', 'diff.external']) git(dir, 'config', k, `touch ${join(dir, 'RAN')}; false`);
   git(dir, 'config', 'log.showSignature', 'true');
   writeFileSync(join(sub, STORE_FILE), first);
-  expect(() => openStore(ctx)).toThrow(/in this branch's history/);
+  expect(() => openStore(ctx)).toThrow(/in this branch.s history/);
   expect(execFileSync('ls', [dir]).toString()).not.toContain('RAN');
 });

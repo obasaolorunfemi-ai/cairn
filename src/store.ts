@@ -15,7 +15,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AgeError, decrypt, encrypt } from './age/format.js';
 import { CairnError } from './errors.js';
-import { fileHistory } from './git.js';
+import { fileHistory, HistoryUnreadable } from './git.js';
 import { ownKey, type IdentityStore } from './identity.js';
 import { checkMembers, describeMembers, memberKeyOf, membersHash, parseMembers, serializeMembers, type Member, type MemberKey, type MemberList } from './members.js';
 import type { Presence } from './presence.js';
@@ -166,6 +166,20 @@ type Verdict = { use: true; newest: { at: number; digest: string }; otherBranch?
  * stores too, so nobody can add a newer one to it; they can only leave one out.
  */
 function judge(ctx: StoreContext, list: MemberList, savedAt: number, digest: string): Verdict {
+  try {
+    return compare(ctx, list, savedAt, digest);
+  } catch (e) {
+    if (!(e instanceof HistoryUnreadable)) throw e;
+    return { use: false, why: "It may be, but this repository's history could not be read in full, so a newer one could be hidden there." };
+  }
+}
+
+function some(versions: Iterable<Buffer>, digest: string): boolean {
+  for (const bytes of versions) if (digestOf(bytes) === digest) return true;
+  return false;
+}
+
+function compare(ctx: StoreContext, list: MemberList, savedAt: number, digest: string): Verdict {
   const path = storePath(ctx.dir);
   const record = ctx.trust.storeRecord?.(path) ?? null;
   if (record === 'edited') return { use: false, why: 'The record of the newest store used here has been edited, so this one cannot be checked.' };
@@ -188,8 +202,8 @@ function judge(ctx: StoreContext, list: MemberList, savedAt: number, digest: str
 
   // Older than the newest used here, and that one was never on this branch. If git still has it elsewhere, this is
   // what switching branch looks like. If git has lost it, or this store was never committed here, it is not.
-  const committedHere = history?.here().some((b) => digestOf(b) === digest);
-  if (committedHere && history?.anywhere().some((b) => digestOf(b) === record.newestDigest)) {
+  const committedHere = history && some(history.here(), digest);
+  if (committedHere && some(history.anywhere(), record.newestDigest)) {
     return { use: true, newest: { at: record.newest, digest: record.newestDigest }, otherBranch: onBranch };
   }
   return { use: false, why: `The newest used here was saved ${new Date(record.newest).toISOString()}.` };
@@ -200,7 +214,7 @@ function readStore(ctx: StoreContext, list: MemberList): StoreContents {
   if (!verdict.use) {
     throw new CairnError(
       'older-store',
-      `This store is not the latest: ${contents.savedBy} saved it ${contents.savedAt}. ${verdict.why} Someone may have put old values back, so nothing in it was used. ` +
+      `This store is not known to be the latest: ${contents.savedBy} saved it ${contents.savedAt}. ${verdict.why} Someone may have put old values back, so nothing in it was used. ` +
         `Pull the latest ${STORE_FILE}, or run "cairn accept-older" if you meant to go back.`,
     );
   }
