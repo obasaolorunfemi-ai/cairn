@@ -37,6 +37,8 @@ describe('allowances in the manifest', () => {
     [{ env: ['NOT A NAME'] }],
     [{ network: false }],
     [{ read: 'everything' }],
+    [{ commit: 'yes' }],
+    [{ sockets: 1 }],
     [true],
   ])('refuses %j', (sandbox) => {
     expect(() => parseManifest(withSandbox(sandbox))).toThrow(/sandbox/);
@@ -48,6 +50,8 @@ describe('allowances in the manifest', () => {
     expect(hash({ read: ['~/.ssh'] })).not.toBe(none);
     expect(hash({ read: ['~/.ssh'] })).not.toBe(hash({ write: ['~/.ssh'] }));
     expect(hash({ env: ['A', 'B'] })).toBe(hash({ env: ['B', 'A'] }));
+    expect(new Set([hash({}), hash({ commit: true }), hash({ sockets: true })]).size).toBe(3);
+    expect(hash({ commit: false, sockets: false })).toBe(hash({}));
   });
 
   it('refuses to sandbox a project that is the home folder or holds it', () => {
@@ -279,14 +283,14 @@ describe.runIf(canConfine())('a replaced script, run by the unlock process', () 
 });
 
 /** A project in a stand-in home whose one approved task is `script`. */
-async function confinedRun(script: string, prepare: (project: string) => void = () => {}) {
+async function confinedRun(script: string, prepare: (project: string) => void = () => {}, sandbox?: object, times = 2) {
   const root = realpathSync(tempDir('sbx3'));
   const home = join(root, 'h');
   const project = join(home, 'p');
   const cairnHome = join(home, 'c');
   for (const d of [project, cairnHome]) mkdirSync(d, { recursive: true });
   writeFileSync(join(project, 'dev.js'), script);
-  writeFileSync(join(project, 'cairn.json'), JSON.stringify({ version: 1, tasks: { dev: { argv: ['node', 'dev.js'], env: [] } } }));
+  writeFileSync(join(project, 'cairn.json'), JSON.stringify({ version: 1, tasks: { dev: { argv: ['node', 'dev.js'], env: [], ...(sandbox ? { sandbox } : {}) } } }));
   prepare(project);
   const { identity } = generateIdentity();
   const trust = new FileTrustStore(cairnHome, approvalKey(identity));
@@ -295,7 +299,7 @@ async function confinedRun(script: string, prepare: (project: string) => void = 
   const agent = await serveAgent({ identity, home: cairnHome, ttlMs: 60_000, taskEnv: { PATH: process.env.PATH }, userHome: home });
   const out = sink();
   try {
-    await Promise.all([1, 2].map(() => runViaAgent(cairnHome, join(project, 'cairn.json'), 'dev', out.stream, out.stream)));
+    await Promise.all(Array.from({ length: times }, () => runViaAgent(cairnHome, join(project, 'cairn.json'), 'dev', out.stream, out.stream)));
   } finally {
     agent.close();
   }
@@ -332,16 +336,104 @@ describe.runIf(canConfine())('git, after the task', () => {
   });
 });
 
-// Stated, not hidden. If this starts failing the limit has gone, and SECURITY.md should say so.
-describe.runIf(LINUX && canConfine())('limits on Linux', () => {
-  it('abstract sockets are reachable, because tasks share the network', async () => {
-    const name = `cairn-test-${process.pid}`;
-    const server = createServer((s) => s.end());
-    await new Promise<void>((r) => server.listen(`\0${name}`, () => r()));
-    const r = await confinedRun(`require('node:net').createConnection('\\0${name}', () => { console.log('reached'); process.exit(); }).on('error', () => console.log('refused'));`);
-    server.close();
-    expect(r.text).toContain('reached');
+describe.runIf(LINUX && canConfine())('sockets on Linux', () => {
+  const name = `cairn-test-${process.pid}`;
+  const CONNECT = `require('node:net').createConnection('\\0${name}', () => { console.log('reached'); process.exit(); }).on('error', (e) => { console.log('refused ' + e.code); process.exit(1); });`;
+  let server: ReturnType<typeof createServer>;
+  beforeAll(async () => {
+    server = createServer((c) => c.end());
+    await new Promise<void>((done) => server.listen(`\0${name}`, () => done()));
   });
+  afterAll(() => void server.close());
+
+  it("another program's abstract socket, as an X11 display has, cannot be reached, and the person is told why", async () => {
+    const run = await confinedRun(CONNECT, undefined, undefined, 1);
+    expect(run.text).toContain('refused EAFNOSUPPORT');
+    expect(run.text).toContain('"sockets": true');
+  });
+
+  it('children, pipes between them, and the web still work', async () => {
+    const run = await confinedRun(
+      `const cp = require('node:child_process');
+       if (process.argv[2]) process.send('hello'); else {
+         const c = cp.fork(__filename, ['child']);
+         c.on('message', (m) => { require('node:http').createServer((q, a) => a.end(m)).listen(0, '127.0.0.1', async function () { console.log('got ' + await (await fetch('http://127.0.0.1:' + this.address().port)).text()); process.exit(); }); });
+       }`, undefined, undefined, 1);
+    expect(run.text).toContain('got hello');
+  });
+
+  it('(control) it can be reached when a person approves "sockets"', async () => {
+    expect((await confinedRun(CONNECT, undefined, { sockets: true }, 1)).text).toContain('reached');
+  });
+
+  it('the kernel key store is refused', async () => {
+    const PY = `import ctypes,os,platform\nc=ctypes.CDLL(None,use_errno=True)\nn={'x86_64':250,'aarch64':219}[platform.machine()]\nprint('keyctl',c.syscall(n,0,-3,0),ctypes.get_errno())`;
+    expect(execFileSync('python3', ['-I', '-c', PY]).toString()).toMatch(/^keyctl \d/); // control: answers outside
+    const run = await confinedRun(`console.log(require('node:child_process').execFileSync('python3', ['-I', '-c', ${JSON.stringify(PY)}]).toString())`, undefined, undefined, 1);
+    expect(run.text).toContain('keyctl -1 38');
+  });
+});
+
+describe.runIf(canConfine())('a task that may commit', () => {
+  const g = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  const inTask = (...commands: string[][]) => `const cp = require('node:child_process'), fs = require('node:fs');
+    const g = (...a) => cp.execFileSync('git', ['-c', 'user.name=task', '-c', 'user.email=t@example.invalid', ...a], { stdio: ['ignore', 'pipe', 'inherit'] });
+    fs.writeFileSync('version', '2'); ${commands.map((c) => `g(...${JSON.stringify(c)});`).join(' ')}`;
+  const repo = (project: string) => {
+    g(project, 'init', '-q', '-b', 'main');
+    writeFileSync(join(project, 'version'), '1');
+    writeFileSync(join(project, 'mine'), '1');
+    g(project, 'add', '-A');
+    g(project, 'commit', '-q', '-m', 'first');
+  };
+
+  it('moves the branch and makes a tag, and leaves what you had staged', async () => {
+    const run = await confinedRun(inTask(['commit', '-q', '-m', 'release', 'version'], ['tag', 'v2']), (p) => {
+      repo(p);
+      writeFileSync(join(p, 'mine'), '2');
+      g(p, 'add', 'mine');
+    }, { commit: true }, 1);
+    expect(g(run.project, 'log', '-1', '--format=%s %an')).toBe('release task');
+    expect(g(run.project, 'rev-parse', 'v2')).toBe(g(run.project, 'rev-parse', 'main'));
+    expect(g(run.project, 'diff', '--cached', '--name-only')).toBe('mine');
+    expect(g(run.project, 'show', 'HEAD:version')).toBe('2');
+    g(run.project, 'fsck', '--strict');
+    if (LINUX) expect(run.text).toContain('This task set main to');
+  });
+
+  it.runIf(LINUX)('brings over commits only: not settings, hooks or a pointer elsewhere', async () => {
+    const run = await confinedRun(`${inTask(['commit', '-q', '-am', 'release'])}
+      for (const [f, body] of [['config', '[core]\\n\\tfsmonitor = "touch PWNED; false"\\n'], ['commondir', '../fake'], ['refs/heads/evil', 'not a hash'], ['HEAD', 'ref: refs/heads/other']]) fs.writeFileSync('.git/' + f, body);
+      try { fs.writeFileSync('.git/hooks/post-commit', 'x'); console.log('hook written'); } catch {}`, repo, { commit: true }, 1);
+    expect(g(run.project, 'log', '-1', '--format=%s')).toBe('release');
+    expect(readFileSync(join(run.project, '.git', 'config'), 'utf8')).not.toContain('fsmonitor');
+    expect(existsSync(join(run.project, '.git', 'commondir'))).toBe(false);
+    expect(g(run.project, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main');
+    expect(g(run.project, 'symbolic-ref', 'HEAD')).toBe('refs/heads/main');
+    expect(run.text).not.toContain('hook written');
+    g(run.project, 'status');
+    expect(existsSync(join(run.project, 'PWNED'))).toBe(false);
+  });
+
+  it.runIf(LINUX)('does not overwrite a commit made meanwhile', async () => {
+    let dir = '';
+    const pending = confinedRun(`${inTask(['commit', '-q', '-am', 'from the task'])} fs.writeFileSync('ready', ''); while (!fs.existsSync('go')) cp.spawnSync('sleep', ['0.05']);`, (p) => (repo(p), void (dir = p)), { commit: true }, 1);
+    while (!existsSync(join(dir, 'ready'))) await new Promise((done) => setTimeout(done, 25));
+    g(dir, 'commit', '-q', '--allow-empty', '-m', 'mine');
+    writeFileSync(join(dir, 'go'), '');
+    expect((await pending).text).toContain('was not brought over');
+    expect(g(dir, 'log', '-1', '--format=%s')).toBe('mine');
+  });
+
+  it.runIf(LINUX)('needs a repository to commit to', async () => {
+    await expect(confinedRun('', undefined, { commit: true }, 1)).rejects.toMatchObject({ code: 'no-git' });
+  });
+});
+
+it.runIf(LINUX && canConfine())('a repository made in a subfolder is pointed out, and one that was there is not', async () => {
+  const run = await confinedRun(`require('node:child_process').execFileSync('git', ['init', '-q', 'planted'])`, (p) => void execFileSync('git', ['init', '-q', join(p, 'already')]), undefined, 1);
+  expect(run.text).toContain(join('planted', '.git'));
+  expect(run.text).not.toContain('already');
 });
 
 describe.runIf(canConfine())('extra access, once approved', () => {

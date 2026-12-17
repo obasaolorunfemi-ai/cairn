@@ -30,7 +30,8 @@ jobs:
       - name: bubblewrap, so the sandbox tests run
         run: |
           sudo apt-get update -q && sudo apt-get install -qy bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo cp scripts/bwrap.apparmor /etc/apparmor.d/bwrap
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test

@@ -6,9 +6,10 @@
 // routes below. On macOS it is a list of denials: it closes what it names, not everything that exists. On Linux it is the
 // reverse: the task sees only the folders listed, its own processes and its own /dev.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { CairnError } from './errors.js';
+import { abstractListeners, taskFilter } from './seccomp.js';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 // Fixed places only: a bwrap found through PATH could be anybody's.
@@ -22,6 +23,10 @@ export interface Allowances {
   write?: string[];
   /** Variables it receives from the terminal that ran "cairn unlock". */
   env?: string[];
+  /** Linux: let it commit to the project's git repository. (On macOS a task always can.) */
+  commit?: boolean;
+  /** Linux: let it use Unix sockets even where that puts other programs, such as an X11 display, within its reach. */
+  sockets?: boolean;
 }
 
 export interface Confinement {
@@ -83,11 +88,20 @@ const real = (path: string): string => {
   }
 };
 
+export interface Confined {
+  file: string;
+  args: string[];
+  /** Linux: a system-call filter, to be open for reading as file descriptor 3. */
+  filter?: Buffer;
+  /** Linux: whether that filter refuses Unix sockets. */
+  noSockets?: boolean;
+}
+
 /** The command that runs `argv` sandboxed. `project` must already be a real path. */
 export function confinedCommand(
   argv: string[],
-  o: Confinement & { project: string; tmp: string; allow: Allowances },
-): { file: string; args: string[] } {
+  o: Confinement & { project: string; tmp: string; allow: Allowances; gitArgs?: string[] },
+): Confined {
   const home = real(o.userHome);
   if (inside(home, o.project)) {
     throw new CairnError('unsafe-folder', 'cairn.json is in your home folder or above it, so a sandbox could not keep a task out of your files. Move it into a project folder.');
@@ -101,7 +115,10 @@ export function confinedCommand(
   const extraRead = (o.allow.read ?? []).map(expand);
   const extraWrite = (o.allow.write ?? []).map(expand);
   const places = { home, project: o.project, tmp: real(o.tmp), cairnHome: real(o.cairnHome), extraRead, extraWrite };
-  return process.platform === 'linux' ? linuxCommand(argv, places) : macCommand(argv, places);
+  if (process.platform !== 'linux') return macCommand(argv, places);
+  const noSockets = !o.allow.sockets && abstractListeners();
+  const filter = taskFilter(noSockets);
+  return { ...linuxCommand(argv, places, o.gitArgs, filter !== null), ...(filter ? { filter, noSockets } : {}) };
 }
 
 interface Places {
@@ -143,24 +160,37 @@ export function holdGitPlace(project: string): () => void {
   };
 }
 
+/** Linux only: whether tasks can reach other programs' abstract sockets, for want of a filter for this processor. */
+export function socketsExposed(): boolean {
+  return process.platform === 'linux' && taskFilter(true) === null && abstractListeners();
+}
+
 /**
- * Linux only: whether an X11 display listens on an abstract socket. Those belong to the network, which tasks share, so
- * the sandbox cannot hide it, and a program on your display can type into your other windows.
+ * Linux only: git repositories a task has made inside the project. A mount cannot forbid them, and git obeys their
+ * settings if you run it there. Found by when the folder last changed, which a program cannot set back.
  */
-export function displayReachable(): boolean {
-  if (process.platform !== 'linux') return false;
-  try {
-    return readFileSync('/proc/net/unix', 'utf8').includes('@/tmp/.X11-unix/');
-  } catch {
-    return false;
+export function newRepositories(project: string, sinceMs: number): string[] {
+  if (process.platform !== 'linux') return [];
+  const r = spawnSync('find', [project, '-path', join(project, '.git'), '-prune', '-o', '-name', '.git', '-print0'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  return (r.stdout ?? '').split('\0').filter((p) => p && (lstatSync(p, { throwIfNoEntry: false })?.ctimeMs ?? 0) >= sinceMs);
+}
+
+/** Linux only: why this machine cannot sandbox tasks, and what to do about it. */
+export function sandboxAdvice(): string | null {
+  if (process.platform !== 'linux' || canConfine()) return null;
+  if (!BWRAP) {
+    const how = [['/usr/bin/apt-get', 'sudo apt install bubblewrap'], ['/usr/bin/dnf', 'sudo dnf install bubblewrap'], ['/usr/bin/pacman', 'sudo pacman -S bubblewrap'], ['/usr/bin/zypper', 'sudo zypper install bubblewrap'], ['/sbin/apk', 'sudo apk add bubblewrap']].find(([tool]) => existsSync(tool as string));
+    return `"cairn unlock" needs bubblewrap to sandbox tasks. Install it${how ? `: ${how[1]}` : ' with your package manager'}.`;
   }
+  return '"cairn unlock" cannot sandbox tasks: bubblewrap is installed but may not create user namespaces. On Ubuntu 24.04 and later, allow it with the AppArmor profile in the README. Inside a container, the container has to allow them.';
 }
 
 /** bubblewrap: start from an empty, read-only root and put in only what the task may see. Later binds cover earlier ones. */
-export function linuxCommand(argv: string[], o: Places): { file: string; args: string[] } {
+function linuxCommand(argv: string[], o: Places, gitArgs: string[] | undefined, filtered: boolean): { file: string; args: string[] } {
   const readOnly = (paths: string[]): string[] => paths.flatMap((p) => ['--ro-bind-try', p, p]);
   const args = [
     ...NAMESPACES,
+    ...(filtered ? ['--seccomp', '3'] : []),
     ...readOnly(LINUX_SYSTEM),
     ...readOnly([real('/etc/resolv.conf')]), // usually a link into /run
     '--proc', '/proc',
@@ -173,7 +203,8 @@ export function linuxCommand(argv: string[], o: Places): { file: string; args: s
     '--bind', o.project, o.project,
     // What git or Cairn would later act on outside the sandbox. All of .git, not only its config and hooks: a mount over
     // one file is lost when git outside replaces that file, and .git/commondir can point git at other config.
-    ...readOnly(['.git', ...CAIRN_FILES].map((f) => join(o.project, f))),
+    ...(gitArgs ?? readOnly([join(o.project, '.git')])),
+    ...readOnly(CAIRN_FILES.map((f) => join(o.project, f))),
     '--tmpfs', o.cairnHome,
     '--remount-ro', o.cairnHome,
     '--remount-ro', '/',

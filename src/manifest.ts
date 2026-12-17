@@ -60,6 +60,11 @@ function parseAllowances(name: string, raw: unknown, problems: string[]): Allowa
   }
   const out: Allowances = {};
   for (const [key, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (key === 'commit' || key === 'sockets') {
+      if (typeof list !== 'boolean') problems.push(`task "${name}": "sandbox.${key}" must be true or false`);
+      else if (list) out[key] = true;
+      continue;
+    }
     if (!(ALLOWANCE_KEYS as readonly string[]).includes(key)) {
       problems.push(`task "${name}": "sandbox" has unknown key "${key}"`);
       continue;
@@ -179,7 +184,11 @@ export function manifestHash(m: Manifest): string {
   for (const name of Object.keys(m.tasks).sort()) {
     const t = m.tasks[name] as Task;
     // Allowances are part of what is approved: widening them must need approving again.
-    const sandbox = t.sandbox && Object.fromEntries(ALLOWANCE_KEYS.map((k) => [k, [...(t.sandbox?.[k] ?? [])].sort()]));
+    const sandbox = t.sandbox && {
+      ...Object.fromEntries(ALLOWANCE_KEYS.map((k) => [k, [...(t.sandbox?.[k] ?? [])].sort()])),
+      ...(t.sandbox.commit ? { commit: true } : {}), // absent otherwise, so older approvals stay good
+      ...(t.sandbox.sockets ? { sockets: true } : {}),
+    };
     tasks[name] = { argv: t.argv, env: [...t.env].sort(), ...(sandbox ? { sandbox } : {}) };
   }
   return createHash('sha256').update(JSON.stringify({ version: 1, tasks })).digest('hex');

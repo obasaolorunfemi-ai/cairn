@@ -1,0 +1,9 @@
+# Lets bubblewrap create user namespaces on Ubuntu 24.04 and later, which otherwise stop ordinary programs doing so.
+#   sudo cp bwrap.apparmor /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/bwrap>
+}

@@ -54,15 +54,42 @@ function base64Variants(bytes: Buffer): string[] {
 const MIN_LINE = 8;
 const isSecretLine = (line: string): boolean => line.length >= MIN_LINE && !/^-----[A-Z0-9 ]+-----$/.test(line);
 
+// An address with no password, query or fragment in it, such as the token endpoint in a service account file.
+const PUBLIC_URL = /^https?:\/\/[^@?#\s]*$/;
+
+/** The text fields of a value that is JSON, and their lines. */
+function fieldsOf(value: string): string[] {
+  if (!/^\s*[[{]/.test(value)) return [];
+  const out: string[] = [];
+  try {
+    JSON.parse(value, (_key, v: unknown) => {
+      if (typeof v === 'string') out.push(v, ...v.split(/\r\n|\r|\n/).map((l) => l.trim()));
+      return v;
+    });
+  } catch {
+    return [];
+  }
+  return out;
+}
+
 /**
  * Every form of a value that Cairn recognises in output: raw, reversed, hex, base64 (all alignments), URL, JSON-escaped.
- * Each line of a multi-line value counts too, because programs indent, prefix and re-wrap what they print.
+ * Each line of a multi-line value counts too, because programs indent, prefix and re-wrap what they print, and so does
+ * each field of one that is JSON or a list of NAME=value lines, because programs take those apart.
  */
 export function variantsOf(value: string): string[] {
   const set = new Set(formsOf(value));
   // "\\n" written out, as in a key held in JSON or squeezed onto one line, also ends a line.
   const lines = value.split(/\r\n|\r|\n|\\n/);
-  if (lines.length > 1) for (const line of lines.map((l) => l.trim())) if (isSecretLine(line)) for (const f of formsOf(line)) set.add(f);
+  const parts = new Set(fieldsOf(value));
+  if (lines.length > 1) {
+    for (const line of lines) {
+      parts.add(line.trim());
+      const assigned = /^\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*=\s*(["']?)(.*)\1\s*$/.exec(line)?.[2];
+      if (assigned) parts.add(assigned);
+    }
+  }
+  for (const part of parts) if (isSecretLine(part) && !PUBLIC_URL.test(part)) for (const f of formsOf(part)) set.add(f);
   return [...set];
 }
 

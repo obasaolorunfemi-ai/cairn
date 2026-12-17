@@ -17,7 +17,7 @@ import { Writable } from 'node:stream';
 import { CairnError } from './errors.js';
 import { memoryIdentityStore } from './identity.js';
 import { runTask } from './run.js';
-import { canConfine } from './sandbox.js';
+import { canConfine, sandboxAdvice } from './sandbox.js';
 import { storeSource } from './store.js';
 import { approvalKey, FileTrustStore } from './trust.js';
 
@@ -121,7 +121,7 @@ export async function runViaAgent(home: string, manifestPath: string, task: stri
 export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<void>; close: () => void }> {
   // Fail closed: never run tasks unsandboxed unless that was asked for.
   if (!o.unconfined && !canConfine()) {
-    throw new CairnError('no-sandbox', `This machine cannot sandbox the tasks${process.platform === 'linux' ? ': that needs bubblewrap (the "bwrap" program), allowed to create user namespaces' : ''}. It cannot be done from inside another sandbox. "cairn unlock --no-sandbox" runs them without one: only do that if nothing you distrust can edit your code.`);
+    throw new CairnError('no-sandbox', `${sandboxAdvice() ?? 'This machine cannot sandbox the tasks. (It cannot be done from inside another sandbox.)'} "cairn unlock --no-sandbox" runs them without one: only do that if nothing you distrust can edit your code.`);
   }
   const confine = o.unconfined ? undefined : { userHome: o.userHome ?? homedir(), cairnHome: o.home };
   const path = socketPath(o.home);
@@ -165,7 +165,7 @@ export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<voi
         manifestPath: real,
         task,
         trust,
-        source: storeSource({ dir: dirname(real), identity: memoryIdentityStore(o.identity), trust }),
+        source: storeSource({ dir: dirname(real), identity: memoryIdentityStore(o.identity), trust, warn: (m) => send({ e: `[cairn] ${m}\n` }) }),
         baseEnv: o.taskEnv,
         stdout: forward('o'),
         stderr: forward('e'),
