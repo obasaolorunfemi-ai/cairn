@@ -22,7 +22,7 @@ The design follows published incidents; see [docs/incidents.md](docs/incidents.m
 - A program that can edit the code a task runs (`package.json` scripts, your source). The approval covers `cairn.json` only.
 - A program recording your passphrase, replacing the `cairn` program, or reading the unlocked process's memory.
 - Guessing your passphrase against a copied key file. scrypt (2^18) slows each guess; length is what protects you.
-- Someone putting back an older store that a current member signed, on a machine that has never used a newer one (a new clone, a new computer), or after a program running as you deletes the record of the newest. See [Older stores](#older-stores).
+- Someone putting back an older store that a current member signed, where neither this machine's record nor the branch's git history has a newer one: a history rewritten before you cloned it, a shallow clone, or no git at all on a machine new to the store. See [Older stores](#older-stores).
 - A member changing or deleting values. Every member can write.
 - A removed member reading what they already could. Rotate the secrets.
 - A task, or the program it runs, deliberately sending a value somewhere. A process that holds a secret can leak it. Keep tasks few, and review the manifest before approving it.
@@ -41,9 +41,11 @@ Because the caller may be confined and may have edited a task's code, tasks it s
 
 **macOS** uses `sandbox-exec`, which Apple marks as deprecated. It is a list of denials over "allow everything": it closes the routes it names. Also remaining: reads outside your home folder (other volumes, temporary folders).
 
-**Linux** uses bubblewrap. The task sees only system folders (`/usr`, `/etc`, `/opt` and the like), language version managers, the project and its own temporary folder, with its own processes and devices. All of the project's `.git` is read-only, so a task cannot commit. Also remaining:
-- Abstract Unix sockets, which belong to the network that tasks share. On a desktop with X11 these can include the display, and a program on your display can type into your other windows. `cairn unlock` warns when it finds one.
-- A task can create a new git repository in a subfolder of the project, with hooks and settings that git obeys if you run it in that subfolder.
+**Linux** uses bubblewrap. The task sees only system folders (`/usr`, `/etc`, `/opt` and the like), language version managers, the project and its own temporary folder, with its own processes and devices. All of the project's `.git` is read-only, unless an approved `"commit": true` gives the task a copy (`src/lendgit.ts`): only its object store is the real one, and when the task ends the branches and tags it moved are read from the copy as hashes and set by git, which refuses any that changed meanwhile. Settings and hooks the task writes there are thrown away.
+
+A system-call filter (`src/seccomp.ts`, for x86-64 and 64-bit ARM) refuses the kernel's key store, io_uring and 32-bit calls. When the task starts and any program is listening on an abstract Unix socket, which a mount cannot hide and which on an X11 desktop includes the display, the filter also refuses new Unix sockets. An approved `"sockets": true` lifts that. Also remaining:
+- Such a program that starts listening while a task is already running is within that task's reach. So are they all on other processors, where there is no filter; `cairn unlock` warns there.
+- A task can create a new git repository in a subfolder of the project, with hooks and settings that git obeys if you run it in that subfolder. Cairn names any it finds when the task ends.
 
 **Version 0.1.0 had a way out on macOS.** A task could write `.git/commondir`, which points git at another folder for its settings, and the next `git status` you ran would start a program of its choosing. Fixed in 0.2.0: update if you use `cairn unlock`.
 
@@ -57,9 +59,14 @@ Each save is signed with the saver's Ed25519 and ML-DSA-65 keys, over the secret
 
 ## Older stores
 
-A signature shows who saved a store, not that it is the latest. Each machine records when the newest store it used at a path was saved, signed like an approval, and refuses an older one (`older-store`) for reading and for saving over. Switching to an older branch looks the same as an attack, so a person decides, with `cairn accept-older`. Accepting moves the record back, so going back a second time asks again. Each save is dated later than the store it replaces, so one member's fast clock does not shut the others out; members still on 0.1.0 do not do this.
+A signature shows who saved a store, not that it is the latest. Cairn refuses an older one (`older-store`), for reading and for saving over, until a person runs `cairn accept-older`. It has two things to compare with:
 
-The record is kept per folder. A new clone has none, and a program running as you can delete it, though it cannot write a false one.
+- **Git history** (`src/git.ts`). Every version of the store in the commits the branch leads to, and in those that it or the remote branch it follows led to before being moved back. Versions count only if an approved member signed them, so a false newer one cannot be planted. This works in a new clone.
+- **This machine's record** of the newest store used at that path, signed like an approval.
+
+A store older than the record, committed on a branch whose history never had the newer one, while git still has the newer one on another branch, is what switching branch looks like. Cairn then warns and carries on, without lowering the record. So someone who can push can offer a branch with old values, and you would have to switch to it and pass the warning. Each save is dated later than the store it replaces, so one member's fast clock does not shut the others out; members still on 0.1.0 do not do this.
+
+The record is kept per folder. A program running as you can delete it, though it cannot write a false one.
 
 ## Hooks
 

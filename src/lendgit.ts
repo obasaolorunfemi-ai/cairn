@@ -82,7 +82,7 @@ export function lendGit(project: string): LentGit {
         }
         say.push(`This task set ${label} to ${r.hash.slice(0, 12)}.`);
         // Your list of staged files follows, keeping anything you staged yourself.
-        if (r.head && !git(project, r.old ? ['read-tree', '-m', r.old, r.hash] : ['read-tree', r.hash])) say.push('What you had staged overlaps with that commit, so it was left as it was. "git reset" brings it up to date.');
+        if (r.head && !git(project, r.old ? ['read-tree', '-i', '-m', r.old, r.hash] : ['read-tree', r.hash])) say.push('What you had staged overlaps with that commit, so it was left as it was. "git reset" brings it up to date.');
       }
       if (head !== headBefore && !HASH.test(head)) say.push('The task also switched branch. Yours was left where it was.');
     } finally {
