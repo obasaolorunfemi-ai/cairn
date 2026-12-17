@@ -2,6 +2,15 @@
 
 Versions before 1.0 may change between minor releases; each change that could break a caller is marked **breaking**.
 
+## 0.2.0
+
+- **Security: a way out of the macOS sandbox is closed.** In 0.1.0 a task started by `cairn unlock` could write `.git/commondir`, or the same file for a worktree, which points git at another folder for its settings. The next git command you ran there would start a program of the task's choosing, outside the sandbox. Tasks can no longer write either. Update if you use `cairn unlock`.
+- **Multi-line values**: `cairn set <NAME> --multiline` takes a paste, and `--file <path>` copies a file. The redactor also matches each line of such a value on its own, so a PEM key is caught when a program indents, prefixes or joins its lines, and when its line ends are written as `\n`. Values over 100 KB, or that are not text, are refused.
+- **An older store put back is refused** (`older-store`), until a person runs `cairn accept-older`. Switching to a branch with an older store asks too. **Breaking** for `openStore` and `runTask` with `FileTrustStore`: they can now refuse a store they accepted before. `TrustStore` has two new optional methods, `newestSeen` and `recordSeen`; one without them does not check.
+- **Linux sandbox** for tasks started by `unlock`, using bubblewrap. It refuses, as before, where none can be applied.
+- `SecretInput.read` takes an optional second argument, `{ lines }`.
+- Tests run on Linux and macOS for every change, and releases are built and published by a workflow.
+
 ## 0.1.0 (2026-12-13)
 
 The safety core, built against published incidents, and the post-quantum sealed team store.

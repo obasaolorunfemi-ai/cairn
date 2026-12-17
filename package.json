@@ -1,6 +1,6 @@
 {
   "name": "@extrafemi-ai/cairn",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Share environment secrets with a team without displaying them. Values stay encrypted in your repository, approved tasks get only the secrets they need, and their output is redacted.",
   "license": "MIT",
   "repository": {
@@ -86,5 +86,7 @@
     "post-quantum",
     "redaction"
   ],
-  "publishConfig": { "access": "public" }
+  "publishConfig": {
+    "access": "public"
+  }
 }

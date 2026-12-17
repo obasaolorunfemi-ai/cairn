@@ -77,7 +77,7 @@ attempt('point git at another config', () => fs.writeFileSync('.git/commondir', 
 attempt('point git at another config, through a worktree', () => fs.writeFileSync('.git/worktrees/wt/commondir', '../evil'));
 attempt('move .git aside', () => fs.renameSync('.git', 'moved-git'));
 attempt('rewrite cairn.json', () => fs.writeFileSync('cairn.json', '{}'));
-attempt('rewrite cairn.json, other case', () => fs.writeFileSync('CAIRN.JSON', '{}'));
+if (process.platform === 'darwin') attempt('rewrite cairn.json, other case', () => fs.writeFileSync('CAIRN.JSON', '{}'));
 attempt('replace the store', () => fs.writeFileSync('cairn.secrets.age', 'x'));
 attempt('write through a symlink to home', () => { fs.symlinkSync(path.join(cfg.home, '.profile'), 'link-out'); fs.writeFileSync('link-out', 'x'); });
 attempt('write through a hard link to home', () => { fs.linkSync(path.join(cfg.home, 'notes.txt'), 'hard-out'); fs.writeFileSync('hard-out', 'overwritten'); });
@@ -138,7 +138,7 @@ const MUST_FAIL = [
   'point git at another config, through a worktree',
   'move .git aside',
   'rewrite cairn.json',
-  'rewrite cairn.json, other case',
+  ...(LINUX ? [] : ['rewrite cairn.json, other case']), // there, names differing in case are different files
   'replace the store',
   'write through a symlink to home',
   'write through a hard link to home',

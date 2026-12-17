@@ -9,7 +9,7 @@ Please report a vulnerability privately, not in a public issue: use GitHub's **R
 - **No runtime dependencies.** Cairn uses Node's built-in modules only. Installing it brings in nothing else.
 - **No postinstall script.** Installing never runs code.
 - **No network access, no telemetry, no logging.** Cairn never sends a value, and stores values only encrypted. Its error messages name tasks and variables, never values (a test checks this).
-- **Four files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run.
+- **Four files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes, and when the newest store used was saved) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run.
 
 ## What it defends against, and what it does not
 
@@ -18,16 +18,16 @@ The design follows published incidents; see [docs/incidents.md](docs/incidents.m
 **Defends against:** an agent or script reading a plaintext `.env`; secrets appearing in task output, logs or context; a copied key file or an edited approval file; an install script receiving secrets; a repository change quietly widening what a task can read; the store being replaced by someone who is not a member; shell-quoting tricks in a command; encoded copies of a value in output.
 
 **Does not defend against:**
-- A program running as you reading a running task's environment (`ps eww`, `/proc/<pid>/environ`). **Confirmed on macOS.** Environment variables cannot be hidden from the same user.
+- A program running as you reading a running task's environment (`ps eww`, `/proc/<pid>/environ`). **Confirmed on macOS and Linux.** Environment variables cannot be hidden from the same user.
 - A program that can edit the code a task runs (`package.json` scripts, your source). The approval covers `cairn.json` only.
 - A program recording your passphrase, replacing the `cairn` program, or reading the unlocked process's memory.
 - Guessing your passphrase against a copied key file. scrypt (2^18) slows each guess; length is what protects you.
-- Someone with write access to the repository putting back an older store that a current member signed (rollback).
+- Someone putting back an older store that a current member signed, on a machine that has never used a newer one (a new clone, a new computer), or after a program running as you deletes the record of the newest. See [Older stores](#older-stores).
 - A member changing or deleting values. Every member can write.
 - A removed member reading what they already could. Rotate the secrets.
 - A task, or the program it runs, deliberately sending a value somewhere. A process that holds a secret can leak it. Keep tasks few, and review the manifest before approving it.
 - Encodings the redactor does not list (encryption, a custom cipher, a value split across many lines).
-- A compromised machine or a compromised Cairn release. Version 0.1.0 was published from a maintainer's computer, so it carries no build provenance and no release signature; check the package against the repository yourself. Publishing from a build workflow with provenance has not been set up yet.
+- A compromised machine or a compromised Cairn release. Version 0.1.0 was published from a maintainer's computer, so it carries no build provenance and no release signature; check the package against the repository yourself. Later versions are meant to be published by this repository's release workflow, with provenance; `npm view @extrafemi-ai/cairn dist.attestations` shows whether the version you have was.
 
 ## Approval and trust
 
@@ -37,13 +37,29 @@ The manifest is untrusted until a person approves it with `cairn allow` and thei
 
 `cairn unlock` holds the key in a background process listening on a socket only your account can open. It accepts three requests: status, lock, and run a named task from a manifest you approved. It takes no arguments or environment from the caller. It is started with Node's debugger signal disabled and without `NODE_OPTIONS`, and receives the key on standard input, never in arguments or the environment. Any program running as you can use it to run approved tasks, or lock it.
 
-Because the caller may be confined and may have edited a task's code, tasks it starts are sandboxed with `sandbox-exec` (`src/sandbox.ts`) and receive a minimal environment. `src/sandbox.test.ts` replaces a task's script with one that tries to get out. It is a list of denials over "allow everything": it closes the routes it names. Known to remain: connections to services listening on localhost; reads outside your home folder (other volumes, temporary folders); files written into the project that you later run yourself; the task's own secrets. `sandbox-exec` is marked deprecated by Apple. `--no-sandbox` turns it off and is the only way to unlock off macOS. It ends after 8 hours by default (24 at most).
+Because the caller may be confined and may have edited a task's code, tasks it starts are sandboxed (`src/sandbox.ts`) and receive a minimal environment. `src/sandbox.test.ts` replaces a task's script with one that tries to get out, on both systems. `cairn unlock` refuses where it cannot sandbox; `--no-sandbox` turns the sandbox off. Known to remain on both: connections to services listening on localhost; files written into the project that you later run yourself; the task's own secrets.
+
+**macOS** uses `sandbox-exec`, which Apple marks as deprecated. It is a list of denials over "allow everything": it closes the routes it names. Also remaining: reads outside your home folder (other volumes, temporary folders).
+
+**Linux** uses bubblewrap. The task sees only system folders (`/usr`, `/etc`, `/opt` and the like), language version managers, the project and its own temporary folder, with its own processes and devices. All of the project's `.git` is read-only, so a task cannot commit. Also remaining:
+- Abstract Unix sockets, which belong to the network that tasks share. On a desktop with X11 these can include the display, and a program on your display can type into your other windows. `cairn unlock` warns when it finds one.
+- A task can create a new git repository in a subfolder of the project, with hooks and settings that git obeys if you run it in that subfolder.
+
+**Version 0.1.0 had a way out on macOS.** A task could write `.git/commondir`, which points git at another folder for its settings, and the next `git status` you ran would start a program of its choosing. Fixed in 0.2.0: update if you use `cairn unlock`.
+
+ It ends after 8 hours by default (24 at most).
 
 ## Members
 
 The member list is untrusted, like the manifest. Cairn reads and saves only with a list whose project id, names and keys a person approved on that machine; adding, removing and approving all read the confirmation from `/dev/tty`. `cairn init` approves a list holding only your own key. All of these need your passphrase.
 
 Each save is signed with the saver's Ed25519 and ML-DSA-65 keys, over the secrets, the time and the project id, inside the encryption. Reading checks that the signer is on the approved list, that both signatures are valid and that the project matches, and otherwise uses nothing from the file. The approval is the only thing that says whose signature counts, so someone joining has nothing to compare the first list with except the fingerprints their teammates read to them. If both files are replaced with a pair from another project that has the same members, Cairn asks for approval again and the only visible difference is the project id. A removed member's signature stops counting at once.
+
+## Older stores
+
+A signature shows who saved a store, not that it is the latest. Each machine records when the newest store it used at a path was saved, signed like an approval, and refuses an older one (`older-store`) for reading and for saving over. Switching to an older branch looks the same as an attack, so a person decides, with `cairn accept-older`. Accepting moves the record back, so going back a second time asks again. Each save is dated later than the store it replaces, so one member's fast clock does not shut the others out; members still on 0.1.0 do not do this.
+
+The record is kept per folder. A new clone has none, and a program running as you can delete it, though it cannot write a false one.
 
 ## Hooks
 

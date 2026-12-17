@@ -49,7 +49,7 @@ Checked on Node 24.18 (OpenSSL 3.5.7), with no packages installed: ML-KEM-768 ke
 ## Open items
 
 - The private key is behind a passphrase (age scrypt format; all 25 of age's passphrase vectors pass). An operating-system keychain or hardware key could replace typing it.
-- The store is signed (Ed25519 + ML-DSA-65), so one replaced by a non-member is refused. Rollback to an older signed store is still accepted; detecting it needs each machine to remember the newest it has seen, which also has to allow for switching branches.
+- The store is signed (Ed25519 + ML-DSA-65), so one replaced by a non-member is refused. Since 0.2.0 each machine remembers the newest it has used and refuses an older one until a person accepts it.
 - Multi-line values.
 
 - Audit status of any JavaScript implementation of age's post-quantum recipients could not be confirmed. Native Node primitives plus passing vectors is the plan; an independent review is worth buying before 1.0.

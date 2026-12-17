@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -85,8 +85,24 @@ async function until(check: () => boolean, ms = 8000): Promise<boolean> {
 const startedPids = async (dir: string): Promise<number[]> => {
   const file = join(dir, 'pids');
   await until(() => existsSync(file) && readFileSync(file, 'utf8').includes(' '));
-  return readFileSync(file, 'utf8').split(' ').map(Number);
+  const pids = readFileSync(file, 'utf8').split(' ').map(Number);
+  const real = CONFINED && process.platform === 'linux' ? pids.map((pid) => outsidePid(pid, realpathSync(dir))) : pids;
+  expect(real.filter(alive)).toHaveLength(2); // or "it stopped" below would prove nothing
+  return real;
 };
+
+/** A sandboxed Linux task numbers its processes from 1. The number the rest of the machine knows one by. */
+function outsidePid(inner: number, dir: string): number {
+  for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p))) {
+    try {
+      const ids = /^NSpid:\s+(.+)$/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]!.split(/\s+/).map(Number);
+      if (ids.length > 1 && ids.at(-1) === inner && readlinkSync(`/proc/${pid}/cwd`) === dir) return Number(pid);
+    } catch {
+      /* ended, or not ours */
+    }
+  }
+  throw new Error(`no process ${inner} in ${dir}`);
+}
 
 describe('signed approvals', () => {
   it('a program that edits the approval file cannot approve anything', () => {

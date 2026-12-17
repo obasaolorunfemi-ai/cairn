@@ -6,7 +6,7 @@ A normal `.env` file is plaintext that your editor, an install script or a codin
 
 **Read this first:** Cairn keeps your key behind a passphrase and keeps values off the screen. It does not make a task's secrets unreadable to a program running as you: while a task runs, such a program can read them from the process list, and one that can edit your code can change what the task does with them. An agent that works on your code should be treated as able to get a task's secrets if it tries. [Where the protection stops](#what-cairn-does-not-do).
 
-> **Status: 0.1, early software, not independently reviewed.** The safety core and the post-quantum team store both work and are tested. The store and key file have been checked against the real `age` program (1.4.0). An independent review has not happened yet (see [docs/post-quantum-plan.md](docs/post-quantum-plan.md)); until it does, do not rely on Cairn alone for secrets whose loss would be serious.
+> **Status: 0.2, early software, not independently reviewed.** The safety core and the post-quantum team store both work and are tested. The store and key file have been checked against the real `age` program (1.4.0). An independent review has not happened yet (see [docs/post-quantum-plan.md](docs/post-quantum-plan.md)); until it does, do not rely on Cairn alone for secrets whose loss would be serious.
 
 ## The idea in four rules
 
@@ -38,6 +38,7 @@ Needs Node 24.7 or later. Cairn has no dependencies and no install script.
 ```bash
 cairn init alice          # create the store here; makes your key the first time
 cairn set STRIPE_KEY      # type the value at a hidden prompt
+cairn set TLS_KEY --file key.pem   # or --multiline, to paste several lines
 cairn check               # is the manifest valid and safe?
 cairn allow               # approve it as it is now (a person, at a terminal)
 cairn run dev             # run a task with its secrets (asks for your passphrase)
@@ -47,7 +48,7 @@ cairn list                # names, never values
 cairn doctor              # plaintext .env files? agent deny rules? manifest approved?
 ```
 
-Commit `cairn.json`, `cairn.secrets.age` and `cairn.members.json`. Never put a value on the command line: Cairn refuses it, because your shell has already saved it to history. The prompt takes one line, so multi-line values such as PEM keys are not supported yet.
+Commit `cairn.json`, `cairn.secrets.age` and `cairn.members.json`. Never put a value on the command line: Cairn refuses it, because your shell has already saved it to history. A multi-line value is filtered from output line by line as well as whole, because programs indent and prefix what they print. After `--file`, the file is still there in plaintext: delete it.
 
 ## Your passphrase, and unlocking
 
@@ -57,7 +58,7 @@ Your private key is `~/.config/cairn/identity.age`, encrypted with your passphra
 
 ### Unlocked tasks are sandboxed
 
-Whoever asks for a task may be able to edit the code it runs. So tasks started by the unlock process run in a macOS sandbox:
+Whoever asks for a task may be able to edit the code it runs. So tasks started by the unlock process run in a sandbox (`sandbox-exec` on macOS, bubblewrap on Linux):
 
 | A task can | A task cannot |
 |---|---|
@@ -76,7 +77,9 @@ It also gets only a few variables from your terminal (`PATH`, `HOME`, `LANG` and
 
 **What the sandbox does not do:** an edited script can still send away the secrets that task is given; it can still connect to programs listening on this machine; and what it writes into your project runs with no sandbox when you run it yourself.
 
-On Linux, or where a sandbox cannot be applied, `cairn unlock` refuses. `cairn unlock --no-sandbox` runs tasks without one: only do that if nothing you distrust can edit your code. `cairn run` with your passphrase typed is never sandboxed.
+**On Linux** install bubblewrap first (`sudo apt install bubblewrap`). All of `.git` is read-only there, so a task cannot commit, and a folder listed under `write` must already exist. Ubuntu 24.04 and later also stop ordinary programs creating the namespaces it needs, until you allow `bwrap` in AppArmor.
+
+Where a sandbox cannot be applied, `cairn unlock` refuses. `cairn unlock --no-sandbox` runs tasks without one: only do that if nothing you distrust can edit your code. `cairn run` with your passphrase typed is never sandboxed.
 
 Everything else still asks for the passphrase while unlocked: reading names, saving, approving, changing members. Approvals are signed with your key, so editing the approval file approves nothing.
 
@@ -92,7 +95,9 @@ The member list is a file in the repository, so a pull request could add a stran
 
 **A swapped store is refused.** The members' public keys are in the repository, so anyone who can write to it could encrypt a file of their own to them, say with a database address pointing at their server. Cairn uses a store only if a member on your approved list signed it for this project. Signatures are Ed25519 and ML-DSA-65 (post-quantum), and both must be valid. Your signing keys are derived from your one private key, so there is nothing more to back up. `cairn list` says who saved the store last. Each case is tried in [`src/swapped-store.test.ts`](src/swapped-store.test.ts).
 
-What signing does not stop: putting back an **older** store that a current member really did sign, which brings old values back; and any member changing any value. The approval is the root of all of it: if you approve a list with a stranger on it, their stores are accepted.
+**An older store is refused.** Putting back a store that a member really did sign would bring old values back. Cairn remembers when the newest store you used in a folder was saved, and stops if it meets an older one. If you meant to go back, say by switching branch, `cairn accept-older` shows you what it is and asks.
+
+What this does not stop: an older store in a folder where you never used a newer one, such as a new clone; and any member changing any value. The approval is the root of all of it: if you approve a list with a stranger on it, their stores are accepted.
 
 `cairn members remove bob` re-encrypts without them. It cannot take back what they already had: old copies stay in version history, so **rotate the secrets at their providers**. Cairn prints which ones.
 
@@ -124,6 +129,8 @@ Each of these is a regression test in [`src/incidents.test.ts`](src/incidents.te
 | A command validator fooled by quoting | Programs start without a shell, so shell syntax is just text |
 | `.claudeignore` / `.gitignore` do not stop an agent reading `.env` | No plaintext file to read; `doctor` finds and counts any that remain |
 | A pull request adds a key to the member list | Nothing is encrypted to it until a person approves the list |
+| An older signed store is put back | Refused until a person accepts it |
+| A task points git at settings of its own, for you to trigger later | The sandbox keeps tasks out of git's settings and hooks |
 | A symlink to your approved manifest, planted beside other scripts | Tasks run in the manifest's real folder |
 
 ## What Cairn does not do
@@ -132,7 +139,7 @@ Each of these is a regression test in [`src/incidents.test.ts`](src/incidents.te
 - **It does not control what your code does with a secret.** The approval covers the command in `cairn.json`, not the scripts it runs. An agent that can edit `package.json` or your source can make `dev` send the values anywhere.
 - **It cannot protect the key from a program that records your typing** or reads the memory of the unlocked process. The unlock process refuses Node's debugger signal and takes no code from `NODE_OPTIONS`, but a system debugger is a matter for the operating system.
 - **What separation can and cannot fix:** running the agent as another user, or in a sandbox that cannot see your processes or `~/.config/cairn`, closes the process-list route and protects the key. It does not help if the agent may also edit the code your tasks run, which a coding agent usually may. There the only check is reading its changes before you run them. A macOS sandbox profile for the agent, [tested here](experiments/macos-sandbox/README.md), closes the process-list route.
-- **It does not stop the store being rolled back.** Someone who can write to your repository can put back an earlier store that a current member signed. Git shows the change; nothing in Cairn does.
+- **It cannot tell that a store is out of date the first time it sees it.** A new clone has no newer one to compare with.
 - **It cannot stop a determined agent that already holds a value.** A process that legitimately has a secret can send it out by a route no output filter sees (one reported attack leaked a key a character at a time through an allowed website's download counter). The defence is the agent never holding the value, which is why tasks are allowlisted and approved.
 - **The member prompts are a typed code, after your passphrase.** Prompts read `/dev/tty`, not stdin, so unattended scripts and non-interactive agent shells cannot answer them.
 - **Redaction cannot catch arbitrary transformations** (encryption, splitting a value across many separate lines, a custom cipher).
@@ -141,4 +148,4 @@ See [SECURITY.md](SECURITY.md).
 
 ## Requirements
 
-macOS or Linux (task sandboxing is macOS only), Node 24.7 or later (the post-quantum format uses Node's built-in ML-KEM). No dependencies.
+macOS or Linux (with bubblewrap, for `cairn unlock`), Node 24.7 or later (the post-quantum format uses Node's built-in ML-KEM). No dependencies.
