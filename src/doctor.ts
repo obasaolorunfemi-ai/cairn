@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { loadManifest } from './manifest.js';
 import { FileTrustStore } from './trust.js';
 import { CairnError } from './errors.js';
+import { sandboxAdvice } from './sandbox.js';
 
 export interface Finding {
   level: 'ok' | 'warn' | 'fail';
@@ -68,5 +69,7 @@ export function diagnose(cwd: string, opts: { home?: string; trustHome?: string 
       out.push({ level: 'fail', message: e instanceof CairnError ? e.message : 'cairn.json could not be read.' });
     }
   }
+  const advice = sandboxAdvice();
+  if (advice) out.push({ level: 'warn', message: advice });
   return out;
 }

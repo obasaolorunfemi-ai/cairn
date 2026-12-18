@@ -123,3 +123,27 @@ describe('redact: values of several lines', () => {
     }
   });
 });
+
+describe('redact: fields inside a value', () => {
+  const key = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC';
+  const account = { type: 'svc', private_key_id: 'a1b2c3d4e5f6a7b8', private_key: `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----\n`, token_uri: 'https://oauth2.example.com/token', nested: [{ pass: 'hunter2-hunter2' }] };
+
+  it('hides each one a program prints by itself, however the JSON is laid out', () => {
+    for (const value of [JSON.stringify(account), JSON.stringify(account, null, 2)]) {
+      const j = createRedactor({ ACCOUNT: value });
+      expect(j.redact(`id ${account.private_key_id}`)).toBe('id [cairn:ACCOUNT]');
+      expect(j.redact(account.private_key)).not.toContain(key);
+      expect(j.redact('pass hunter2-hunter2')).toBe('pass [cairn:ACCOUNT]');
+      expect(j.redact('POST https://oauth2.example.com/token')).toBe('POST https://oauth2.example.com/token');
+    }
+  });
+
+  it('hides each value in a list of NAME=value lines, quoted or not', () => {
+    const e = createRedactor({ FILE: 'A=first-secret\nexport B="second secret"\nC=x\n' });
+    expect(e.redact('got first-secret and second secret, x')).toBe('got [cairn:FILE] and [cairn:FILE], x');
+  });
+
+  it('does not take apart a value that only looks like JSON', () => {
+    expect(createRedactor({ K: '{not json at all' }).redact('not json')).toBe('not json');
+  });
+});

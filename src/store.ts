@@ -7,14 +7,15 @@
 // list is never encrypted to unnoticed, and a store not signed by an approved member is refused, so someone who can
 // write to the repository cannot swap in values of their own.
 //
-// An older store that a member really did sign is still genuine, so a signature cannot show it was put back. Each
-// machine therefore remembers when the newest store it used was saved, and refuses an older one until a person accepts
-// it. Limit: a machine that has never used this store has nothing to compare it with.
+// An older store that a member really did sign is still genuine, so a signature cannot show it was put back. Cairn
+// compares it with the newest this machine has used and with the signed stores in git history, and refuses an older one
+// until a person accepts it. Limit: someone who rewrites the history you clone can leave the newer ones out.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AgeError, decrypt, encrypt } from './age/format.js';
 import { CairnError } from './errors.js';
+import { fileHistory, HistoryUnreadable } from './git.js';
 import { ownKey, type IdentityStore } from './identity.js';
 import { checkMembers, describeMembers, memberKeyOf, membersHash, parseMembers, serializeMembers, type Member, type MemberKey, type MemberList } from './members.js';
 import type { Presence } from './presence.js';
@@ -111,6 +112,8 @@ export interface StoreContext {
   dir: string;
   identity: IdentityStore;
   trust: TrustStore;
+  /** Told something a person should know that does not stop the work. */
+  warn?: (message: string) => void;
 }
 
 const storePath = (dir: string): string => resolve(join(dir, STORE_FILE));
@@ -154,36 +157,93 @@ function approvedMembers(ctx: StoreContext): MemberList {
   return list;
 }
 
-function readStore(ctx: StoreContext, list: MemberList, acceptOlder = false): StoreContents {
-  if (!existsSync(storePath(ctx.dir))) throw new CairnError('no-store', 'There is no store here. Run "cairn init <your-name>".');
-  const contents = unsealStore(readFileSync(storePath(ctx.dir)), myIdentity(ctx), list);
-  const savedAt = Date.parse(contents.savedAt);
-  const newest = ctx.trust.newestSeen?.(storePath(ctx.dir)) ?? null;
-  if (newest !== null && savedAt < newest) {
-    if (!acceptOlder) {
-      throw new CairnError(
-        'older-store',
-        `This store is older than one already used here: ${contents.savedBy} saved it ${contents.savedAt}${Number.isFinite(newest) ? `, and the newest used here was saved ${new Date(newest).toISOString()}` : ''}. ` +
-          `Someone may have put old values back, so nothing in it was used. Pull the latest ${STORE_FILE}; if you meant to go back, say by switching branch, run "cairn accept-older".`,
-      );
+const digestOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+type Verdict = { use: true; newest: { at: number; digest: string }; otherBranch?: string } | { use: false; why: string };
+
+/**
+ * Whether a genuine store is the latest, going by what this machine remembers and by git history. History is signed
+ * stores too, so nobody can add a newer one to it; they can only leave one out.
+ */
+function judge(ctx: StoreContext, list: MemberList, savedAt: number, digest: string): Verdict {
+  try {
+    return compare(ctx, list, savedAt, digest);
+  } catch (e) {
+    if (!(e instanceof HistoryUnreadable)) throw e;
+    return { use: false, why: "It may be, but this repository's history could not be read in full, so a newer one could be hidden there." };
+  }
+}
+
+function some(versions: Iterable<Buffer>, digest: string): boolean {
+  for (const bytes of versions) if (digestOf(bytes) === digest) return true;
+  return false;
+}
+
+function compare(ctx: StoreContext, list: MemberList, savedAt: number, digest: string): Verdict {
+  const path = storePath(ctx.dir);
+  const record = ctx.trust.storeRecord?.(path) ?? null;
+  if (record === 'edited') return { use: false, why: 'The record of the newest store used here has been edited, so this one cannot be checked.' };
+  if (record?.newestDigest === digest) return { use: true, newest: { at: record.newest, digest: record.newestDigest } };
+
+  const identity = myIdentity(ctx);
+  const history = fileHistory(path);
+  const onBranch = `${digest} ${history?.place}`;
+  if (record && history && record.using === onBranch) return { use: true, newest: { at: record.newest, digest: record.newestDigest }, otherBranch: onBranch };
+  let newestInHistory = 0;
+  for (const bytes of history?.past() ?? []) {
+    try {
+      newestInHistory = Math.max(newestInHistory, Date.parse(unsealStore(bytes, identity, list).savedAt));
+    } catch {
+      /* from before you or its signer were members, or not a store */
     }
-  } else if (savedAt !== newest) ctx.trust.recordSeen?.(storePath(ctx.dir), savedAt);
+  }
+  if (savedAt < newestInHistory) return { use: false, why: `A newer one, saved ${new Date(newestInHistory).toISOString()}, is in this branch's history.` };
+  if (!record || savedAt >= record.newest) return { use: true, newest: { at: savedAt, digest } };
+
+  // Older than the newest used here, and that one was never on this branch. If git still has it elsewhere, this is
+  // what switching branch looks like. If git has lost it, or this store was never committed here, it is not.
+  const committedHere = history && some(history.here(), digest);
+  if (committedHere && some(history.anywhere(), record.newestDigest)) {
+    return { use: true, newest: { at: record.newest, digest: record.newestDigest }, otherBranch: onBranch };
+  }
+  return { use: false, why: `The newest used here was saved ${new Date(record.newest).toISOString()}.` };
+}
+
+function readStore(ctx: StoreContext, list: MemberList): StoreContents {
+  const { contents, digest, verdict } = examine(ctx, list);
+  if (!verdict.use) {
+    throw new CairnError(
+      'older-store',
+      `This store is not known to be the latest: ${contents.savedBy} saved it ${contents.savedAt}. ${verdict.why} Someone may have put old values back, so nothing in it was used. ` +
+        `Pull the latest ${STORE_FILE}, or run "cairn accept-older" if you meant to go back.`,
+    );
+  }
+  const record = ctx.trust.storeRecord?.(storePath(ctx.dir));
+  const was = record && record !== 'edited' ? record.using : '';
+  const using = verdict.otherBranch ?? digest;
+  if (was !== using) {
+    ctx.trust.saveStoreRecord?.(storePath(ctx.dir), { newest: verdict.newest.at, newestDigest: verdict.newest.digest, using });
+    if (verdict.otherBranch && !was.startsWith(digest)) ctx.warn?.(`This branch has an older store (saved by ${contents.savedBy}, ${contents.savedAt}) than another branch you have used. Its values may be out of date.`);
+  }
   return contents;
 }
 
-/** A person accepts a store older than the newest used here. Going back again later, even to this one, asks again. */
+function examine(ctx: StoreContext, list: MemberList): { contents: StoreContents; digest: string; verdict: Verdict } {
+  if (!existsSync(storePath(ctx.dir))) throw new CairnError('no-store', 'There is no store here. Run "cairn init <your-name>".');
+  const bytes = readFileSync(storePath(ctx.dir));
+  const contents = unsealStore(bytes, myIdentity(ctx), list);
+  const digest = digestOf(bytes);
+  return { contents, digest, verdict: judge(ctx, list, Date.parse(contents.savedAt), digest) };
+}
+
+/** A person accepts a store that is not the latest. Going back again later to a different one asks again. */
 export async function acceptOlderStore(ctx: StoreContext, presence: Presence): Promise<StoreContents> {
-  const contents = readStore(ctx, approvedMembers(ctx), true);
-  const savedAt = Date.parse(contents.savedAt);
-  const newest = ctx.trust.newestSeen?.(storePath(ctx.dir)) ?? null;
-  if (newest === null || savedAt >= newest) return contents; // not older: nothing to accept
+  const { contents, digest, verdict } = examine(ctx, approvedMembers(ctx));
+  if (verdict.use) return contents; // nothing to accept
   const names = Object.keys(contents.secrets).sort().join(', ') || 'none';
-  const ok = await presence.confirm(
-    `${contents.savedBy} saved this store ${contents.savedAt}. A newer one has been used here, so these may be old values: ${names}.\nUse it anyway?`,
-    createHash('sha256').update(readFileSync(storePath(ctx.dir))).digest('hex').slice(0, 8),
-  );
+  const ok = await presence.confirm(`${contents.savedBy} saved this store ${contents.savedAt}. ${verdict.why} These may be old values: ${names}.\nUse it anyway?`, digest.slice(0, 8));
   if (!ok) throw new CairnError('not-approved', 'Not accepted; nothing changed.');
-  ctx.trust.recordSeen?.(storePath(ctx.dir), savedAt);
+  ctx.trust.saveStoreRecord?.(storePath(ctx.dir), { newest: Date.parse(contents.savedAt), newestDigest: digest, using: digest });
   return contents;
 }
 
@@ -199,7 +259,8 @@ export const secretNames = (ctx: StoreContext): string[] => Object.keys(openStor
 function write(ctx: StoreContext, secrets: Secrets, list: MemberList, previous?: StoreContents): void {
   const sealed = sealStore(secrets, myIdentity(ctx), list, previous ? Date.parse(previous.savedAt) : 0);
   writeAtomic(storePath(ctx.dir), sealed);
-  ctx.trust.recordSeen?.(storePath(ctx.dir), Date.parse(unsealStore(sealed, myIdentity(ctx), list).savedAt));
+  const digest = digestOf(sealed);
+  ctx.trust.saveStoreRecord?.(storePath(ctx.dir), { newest: Date.parse(unsealStore(sealed, myIdentity(ctx), list).savedAt), newestDigest: digest, using: digest });
 }
 
 export function setSecret(ctx: StoreContext, name: string, value: string): void {

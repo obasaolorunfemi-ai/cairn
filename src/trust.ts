@@ -9,11 +9,19 @@ export interface TrustStore {
   allow(manifestPath: string, hash: string): void;
   revoke(manifestPath: string): void;
   /**
-   * When the newest store used at this path was saved, in milliseconds. Null if none has been used here.
-   * A trust store without these two methods does not notice an older store being put back.
+   * What is remembered of the store at this path. Null if none has been used here, 'edited' if the record is not one
+   * this trust store wrote. Without these two methods, only git history shows an older store being put back.
    */
-  newestSeen?(storePath: string): number | null;
-  recordSeen?(storePath: string, savedAt: number): void;
+  storeRecord?(storePath: string): StoreRecord | 'edited' | null;
+  saveStoreRecord?(storePath: string, record: StoreRecord): void;
+}
+
+export interface StoreRecord {
+  /** When the newest store used here was saved, in milliseconds, and its SHA-256. */
+  newest: number;
+  newestDigest: string;
+  /** The SHA-256 of the one in use. On a branch with an older store, followed by that branch and commit. */
+  using: string;
 }
 
 interface Entry {
@@ -95,25 +103,34 @@ export class FileTrustStore implements TrustStore {
     renameSync(tmp, this.file);
   }
 
-  private seenMac(path: string, savedAt: number): string {
+  private recordMac(path: string, r: StoreRecord): string {
     // The leading word keeps this from ever passing as an approval, whose signed list starts with a path.
-    return this.key ? createHmac('sha256', this.key).update(JSON.stringify(['seen', path, savedAt])).digest('hex') : '';
+    return this.key ? createHmac('sha256', this.key).update(JSON.stringify(['store', path, r.newest, r.newestDigest, r.using])).digest('hex') : '';
   }
 
-  newestSeen(storePath: string): number | null {
+  storeRecord(storePath: string): StoreRecord | 'edited' | null {
     const path = this.pathKey(storePath);
-    const entry = (this.read() as Record<string, unknown> | null)?.[`seen:${path}`] as { savedAt?: unknown; mac?: unknown } | undefined;
-    if (entry === undefined) return null;
-    const savedAt = entry?.savedAt;
-    // A record this key did not sign was edited. Infinity makes every store count as older, so a person is asked.
-    if (typeof savedAt !== 'number' || (this.key && entry.mac !== this.seenMac(path, savedAt))) return Infinity;
-    return savedAt;
+    const all = this.read() as Record<string, unknown> | null;
+    const entry = all?.[`store:${path}`] as (Partial<StoreRecord> & { mac?: unknown }) | null | undefined;
+    if (entry === undefined) return this.olderRecord(path, all?.[`seen:${path}`]);
+    if (typeof entry?.newest !== 'number' || typeof entry.newestDigest !== 'string' || typeof entry.using !== 'string') return 'edited';
+    const record = { newest: entry.newest, newestDigest: entry.newestDigest, using: entry.using };
+    return !this.key || entry.mac === this.recordMac(path, record) ? record : 'edited';
   }
 
-  recordSeen(storePath: string, savedAt: number): void {
+  /** The record 0.2.0 wrote: only when the newest was saved. */
+  private olderRecord(path: string, entry: unknown): StoreRecord | 'edited' | null {
+    if (entry === undefined) return null;
+    const { savedAt, mac } = (entry ?? {}) as { savedAt?: unknown; mac?: unknown };
+    const expected = this.key ? createHmac('sha256', this.key).update(JSON.stringify(['seen', path, savedAt])).digest('hex') : mac;
+    return typeof savedAt === 'number' && mac === expected ? { newest: savedAt, newestDigest: '', using: '' } : 'edited';
+  }
+
+  saveStoreRecord(storePath: string, record: StoreRecord): void {
     const all = (this.read() ?? {}) as Record<string, unknown>;
     const path = this.pathKey(storePath);
-    all[`seen:${path}`] = { savedAt, mac: this.seenMac(path, savedAt) };
+    delete all[`seen:${path}`];
+    all[`store:${path}`] = { ...record, mac: this.recordMac(path, record) };
     this.write(all as Record<string, Entry>);
   }
 

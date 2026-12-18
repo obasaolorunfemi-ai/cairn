@@ -4,7 +4,7 @@ export type { Redactor, RedactorOptions, RedactStream } from './redact.js';
 export { parseManifest, lintManifest, loadManifest, manifestHash } from './manifest.js';
 export type { Manifest, Task, Problem } from './manifest.js';
 export { FileTrustStore, trustHome, approvalKey } from './trust.js';
-export type { TrustStore } from './trust.js';
+export type { StoreRecord, TrustStore } from './trust.js';
 export { ttyPresence } from './presence.js';
 export type { Presence } from './presence.js';
 export { memorySource } from './source.js';

@@ -2,6 +2,16 @@
 
 Versions before 1.0 may change between minor releases; each change that could break a caller is marked **breaking**.
 
+## 0.3.0
+
+- **Older stores are judged by git history too.** A new clone now notices one put back, because the newer signed stores are in the branch's history. Switching to a branch with an older store no longer stops you: Cairn warns once and carries on. `accept-older` is left for going back on the same branch.
+- **Linux: a task can commit**, when its `sandbox` has `"commit": true`. It works on a copy of `.git`; its commits and tags are added to your repository when it ends, and nothing else it wrote there is kept.
+- **Linux: tasks can no longer reach abstract sockets**, such as an X11 display's. Where any program is listening on one, new Unix sockets are refused, unless the task has `"sockets": true`. The kernel's key store and io_uring are always refused.
+- Linux: Cairn names any git repository a task made inside the project.
+- **The redactor takes values apart**: each text field of a value that is JSON, such as a service account file, and each value in a list of `NAME=value` lines, is matched on its own.
+- `doctor` and `unlock` say what is missing for the Linux sandbox and how to install it. `scripts/bwrap.apparmor` is the profile Ubuntu 24.04 needs.
+- **Breaking** for a `TrustStore` of your own: `storeRecord` and `saveStoreRecord` replace `newestSeen` and `recordSeen`. `StoreContext` has an optional `warn`.
+
 ## 0.2.0
 
 - **Security: a way out of the macOS sandbox is closed.** In 0.1.0 a task started by `cairn unlock` could write `.git/commondir`, or the same file for a worktree, which points git at another folder for its settings. The next git command you ran there would start a program of the task's choosing, outside the sandbox. Tasks can no longer write either. Update if you use `cairn unlock`.

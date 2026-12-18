@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Writable } from 'node:stream';
@@ -7,7 +7,8 @@ import { StringDecoder } from 'node:string_decoder';
 import { CairnError } from './errors.js';
 import { loadManifest } from './manifest.js';
 import { createRedactor } from './redact.js';
-import { confinedCommand, confinedEnv, holdGitPlace, type Confinement } from './sandbox.js';
+import { lendGit, type LentGit } from './lendgit.js';
+import { confinedCommand, confinedEnv, holdGitPlace, newRepositories, type Confined, type Confinement } from './sandbox.js';
 import type { SecretSource } from './source.js';
 import type { TrustStore } from './trust.js';
 
@@ -72,15 +73,24 @@ export async function runTask(o: RunOptions): Promise<number> {
   const err = o.stderr ?? process.stderr;
 
   let releaseGit = (): void => {};
+  const note = (message: string): void => void err.write(`[cairn] ${message}\n`);
+  const started = Date.now();
   const cleanup = (): void => {
     releaseGit();
     releaseGit = () => {};
+    for (const message of lent?.finish() ?? []) note(message);
+    lent = undefined;
+    if (tmp) for (const made of newRepositories(dirname(path), started)) note(`This task made or changed a git repository at ${made}. Git obeys the settings in it, so look at them before running git there.`);
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   };
-  let command = { file: task.argv[0] as string, args: task.argv.slice(1) };
+  let lent: LentGit | undefined;
+  let command: Confined = { file: task.argv[0] as string, args: task.argv.slice(1) };
   try {
-    if (o.confine && tmp) releaseGit = holdGitPlace(dirname(path));
-    if (o.confine && tmp) command = confinedCommand(task.argv, { ...o.confine, project: dirname(path), tmp, allow: task.sandbox ?? {} });
+    if (o.confine && tmp) {
+      if (process.platform === 'linux' && task.sandbox?.commit) lent = lendGit(dirname(path));
+      else releaseGit = holdGitPlace(dirname(path));
+      command = confinedCommand(task.argv, { ...o.confine, project: dirname(path), tmp, allow: task.sandbox ?? {}, ...(lent ? { gitArgs: lent.args } : {}) });
+    }
   } catch (e) {
     cleanup();
     throw e;
@@ -90,13 +100,20 @@ export async function runTask(o: RunOptions): Promise<number> {
     return 130;
   }
   return new Promise<number>((resolveRun, rejectRun) => {
+    let filter: number | undefined;
+    if (command.filter && tmp) {
+      writeFileSync(join(tmp, 'filter'), command.filter);
+      filter = openSync(join(tmp, 'filter'), 'r');
+      rmSync(join(tmp, 'filter'));
+    }
     const child = spawn(command.file, command.args, {
       cwd: dirname(path),
       env,
       shell: false,
       detached: o.detached ?? false,
-      stdio: [o.detached ? 'ignore' : 'inherit', 'pipe', 'pipe'],
+      stdio: [o.detached ? 'ignore' : 'inherit', 'pipe', 'pipe', ...(filter === undefined ? [] : [filter])],
     });
+    if (filter !== undefined) closeSync(filter);
     let escalate: NodeJS.Timeout | undefined;
     const kill = (signal: NodeJS.Signals): void => {
       try {
@@ -129,12 +146,13 @@ export async function runTask(o: RunOptions): Promise<number> {
     });
     child.once('close', (code, signal) => {
       clearTimeout(escalate);
-      cleanup();
       o.signal?.removeEventListener('abort', stop);
       for (const p of pipes) {
         const rest = p.redact.write(p.decode.end()) + p.redact.flush();
         if (rest) p.stream.write(rest);
       }
+      cleanup(); // after its last words, so that what Cairn says about the task comes below them
+      if (command.noSockets && code !== 0) note('Unix sockets were refused to this task, because other programs here listen on ones it could reach. If it needs them, approve "sockets": true under its "sandbox".');
       resolveRun(code ?? (signal ? 128 + ((osConstants.signals as Record<string, number>)[signal] ?? 0) : 1));
     });
   });

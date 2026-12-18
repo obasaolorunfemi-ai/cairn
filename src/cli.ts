@@ -11,7 +11,7 @@ import { lintManifest, loadManifest, manifestHash, parseManifest } from './manif
 import { describeMembers, formatMemberKey, keyFingerprint, memberKeyOf, parseMemberKey, type MemberKey } from './members.js';
 import { ttyPresence, type Presence } from './presence.js';
 import { runTask } from './run.js';
-import { displayReachable } from './sandbox.js';
+import { socketsExposed } from './sandbox.js';
 import {
   acceptOlderStore,
   addMember,
@@ -143,6 +143,7 @@ async function keyOrNew(d: CliDeps, io: Io): Promise<string> {
 /** The store as this person: their unlocked key, and approvals signed with it. */
 const context = (d: CliDeps, identity: string): StoreContext => ({
   dir: d.cwd,
+  warn: (message) => void d.stderr.write(`[cairn] ${message}\n`),
   identity: memoryIdentityStore(identity),
   trust: new FileTrustStore(d.home, approvalKey(identity)),
 });
@@ -171,6 +172,8 @@ export async function main(
         const { manifest, hash } = loadManifest(readFileSync(path, 'utf8'));
         const lines = Object.entries(manifest.tasks).map(([n, t]) => {
           const extra = (['read', 'write', 'env'] as const).flatMap((k) => (t.sandbox?.[k]?.length ? [`${k === 'env' ? 'is passed' : `may ${k}`} ${t.sandbox[k].map(visible).join(', ')}`] : []));
+          if (t.sandbox?.commit) extra.push('may commit to git');
+          if (t.sandbox?.sockets) extra.push("may use Unix sockets, including other programs'");
           return `  ${visible(n)}: ${t.argv.map(visible).join(' ')}   [secrets: ${t.env.join(', ') || 'none'}]${extra.length ? `\n      beyond the sandbox: ${extra.join('; ')}` : ''}`;
         });
         io.out(`${path}\n${lines.join('\n')}\n`);
@@ -297,7 +300,7 @@ export async function main(
             ? '! No sandbox: a program that can edit your code and ask for a task can do anything you can.\n'
             : '  Those tasks are sandboxed: they can write only in the project and cannot read the rest of your home folder.\n',
         );
-        if (!unconfined && displayReachable()) io.out('! Your X11 display can be reached from inside the sandbox, and a program there could type into your other windows. SECURITY.md says more.\n');
+        if (!unconfined && socketsExposed()) io.out('! On this processor tasks can reach other programs through abstract sockets, which may include your display. SECURITY.md says more.\n');
         return 0;
       }
       case 'lock': {

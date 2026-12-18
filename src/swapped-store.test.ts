@@ -1,5 +1,6 @@
 // The attack signing exists for. age encrypts but does not sign, and the members' public keys are in the repository, so
 // anyone who can write to it can make a store the team's keys will open. Each case here is such a store.
+import { createHash } from 'node:crypto';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -233,9 +234,10 @@ describe('an older store put back', () => {
   it('cannot be let in by editing the record, which is signed', () => {
     const s = rolledBack();
     const file = join(s.alice.home, 'trust.json');
-    const records = JSON.parse(readFileSync(file, 'utf8')) as Record<string, { savedAt?: number; mac?: string }>;
-    const key = Object.keys(records).find((k) => k.startsWith('seen:'))!;
-    for (const forged of [{ ...records[key], savedAt: 0 }, { savedAt: 0 }, {}, null, { savedAt: 0, mac: '00'.repeat(32) }]) {
+    const records = JSON.parse(readFileSync(file, 'utf8')) as Record<string, object>;
+    const key = Object.keys(records).find((k) => k.startsWith('store:'))!;
+    const using = createHash('sha256').update(s.old).digest('hex');
+    for (const forged of [{ ...records[key], newest: 0 }, { ...records[key], using }, { newest: 0, newestDigest: using, using }, {}, null]) {
       writeFileSync(file, JSON.stringify({ ...records, [key]: forged }));
       expect(refusal(s.alice.ctx)).toBe('older-store');
     }
@@ -250,13 +252,13 @@ describe('an older store put back', () => {
     expect(Date.parse(inspectStore(alice.ctx).savedAt)).toBe(Date.parse(ahead) + 1);
   });
 
-  // What this cannot do: there is nothing to compare with on first use, and the record is a file a program running as
+  // What this cannot do with no git history: there is nothing to compare with on first use, and the record is a file a program running as
   // you can delete.
-  it('limit: is accepted where no newer store was ever used, or the record is gone', () => {
+  it('limit: is accepted outside git, where no newer store was ever used, or the record is gone', () => {
     const s = rolledBack();
     const file = join(s.alice.home, 'trust.json');
     const records = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-    writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(records).filter(([k]) => !k.startsWith('seen:')))));
+    writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(records).filter(([k]) => !k.startsWith('store:')))));
     expect(openStore(s.alice.ctx)).toEqual({ API_KEY: REAL });
   });
 });
