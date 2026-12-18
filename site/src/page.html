@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cairn: team secrets that are used, not shown</title>
-<meta name="description" content="Environment secrets stay encrypted in your repository, reach only the tasks you approve, and are scrubbed from what those tasks print.">
+<title>Cairn: secrets, used and never shown</title>
+<meta name="description" content="Cairn keeps your team's environment secrets encrypted in the repository, hands each approved task only the secrets it names, and prints their names where the values would be.">
 <link rel="canonical" href="https://cairn.extrafemi.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#2436ff">
+<meta name="theme-color" content="#0b0c0d">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cairn.extrafemi.com/">
-<meta property="og:title" content="Cairn: team secrets that are used, not shown">
-<meta property="og:description" content="Environment secrets stay encrypted in your repository, reach only the tasks you approve, and are scrubbed from what those tasks print.">
+<meta property="og:title" content="Cairn: secrets, used and never shown">
+<meta property="og:description" content="Environment secrets stay encrypted in your repository, reach only the tasks you approve, and show as their names on screen.">
 <meta property="og:image" content="https://cairn.extrafemi.com/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,242 +19,220 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@800&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>/*STYLE*/</style>
 </head>
 <body>
+<div class="wrap">
+<nav class="bar" aria-label="Page">
+  <a class="mark" href="#top">cairn</a>
+  <a class="nl" href="#try">Try it</a>
+  <a class="nl" href="#start">Start</a>
+  <a class="nl" href="#limits">Limits</a>
+  <a class="nl" href="https://github.com/obasaolorunfemi-ai/cairn">GitHub</a>
+  <a class="btn small" href="#install">Install</a>
+</nav>
+
 <header class="hero">
-  <nav class="bar" aria-label="Page">
-    <a class="mark" href="#top">Cairn</a>
-    <div class="links">
-      <a href="#try">Try it</a>
-      <a href="#how">How it works</a>
-      <a href="#limits">Limits</a>
-      <a href="#questions">Questions</a>
-      <a href="https://github.com/obasaolorunfemi-ai/cairn">GitHub</a>
+  <div>
+    <h1 id="top" class="rise">Secrets, used and never shown.</h1>
+    <p class="lead rise d2">Cairn keeps your team’s .env encrypted in the repository, hands each approved task only the secrets it names, and prints their names where the values would be.</p>
+    <div class="copyline rise d3">
+      <code>npm i -g @extrafemi-ai/cairn</code>
+      <button type="button" class="copy" data-copy="npm install --global @extrafemi-ai/cairn">Copy</button>
     </div>
-  </nav>
-  <h1 id="top"><span>Secrets used,</span> <span>not shown.</span></h1>
-  <div class="proof" data-ui aria-label="What a task's output looks like">
-    <code>$ cairn run dev</code>
-    <code>charging with <b>[cairn:STRIPE_KEY]</b></code>
+    <p class="small-print">Version 0.3 · free and open source · no server · no dependencies · not yet independently reviewed</p>
   </div>
-  <figure class="scrap shutter">
-    <svg viewBox="0 0 600 800" role="img" aria-label="A cairn: six stacked stones on a mountain ridge, the top one painted red">
-      <rect width="600" height="800" fill="#050a5c"/>
-      <path d="M0 430 L95 330 L170 385 L285 250 L372 340 L450 290 L600 420 V800 H0Z" fill="#2436ff"/>
-      <path d="M285 250 L322 290 L300 283 L283 305 L268 281 L250 292Z" fill="#fff"/>
-      <g class="fog" fill="#fff">
-        <path d="M-80 455 Q60 420 190 452 T470 446 T700 450 V478 Q560 500 430 480 T150 486 T-80 480Z" opacity=".85"/>
-        <path d="M-60 520 Q90 498 230 522 T520 515 T700 524 V540 Q540 560 380 542 T80 548 T-60 540Z" opacity=".45"/>
-      </g>
-      <path d="M0 640 L120 585 L250 615 L335 590 L470 628 L600 590 V800 H0Z" fill="#0a0a0a"/>
-      <g class="stones">
-        <path d="M172 640 L196 590 L300 574 L424 592 L448 636 L380 664 L236 668Z" fill="#c9ccd8"/>
-        <path d="M196 590 L300 574 L424 592 L330 612Z" fill="#fff"/>
-        <path d="M204 580 L224 526 L318 512 L404 536 L412 574 L330 596 L240 598Z" fill="#8d92ab"/>
-        <path d="M224 526 L318 512 L404 536 L306 548Z" fill="#c9ccd8"/>
-        <path d="M226 518 L252 470 L346 462 L392 492 L376 522 L290 534Z" fill="#fff"/>
-        <path d="M346 462 L392 492 L376 522 L332 500Z" fill="#c9ccd8"/>
-        <path d="M250 466 L262 420 L330 408 L378 434 L366 462 L296 474Z" fill="#8d92ab"/>
-        <path d="M262 420 L330 408 L378 434 L308 438Z" fill="#c9ccd8"/>
-        <path d="M268 412 L290 372 L350 376 L362 408 L318 420Z" fill="#fff"/>
-        <path d="M290 370 L308 332 L346 340 L352 370 L322 380Z" fill="#ff3b1f"/>
-      </g>
-      <path d="M0 720 L90 668 L168 700 L205 662 L262 706 L378 672 L450 712 L520 668 L600 700 V800 H0Z" fill="#0a0a0a"/>
-    </svg>
-  </figure>
-  <div class="band">
-    <p>Your team's environment secrets stay encrypted in the repository, reach only the tasks you approve, and are scrubbed from what those tasks print.</p>
-    <a class="btn" href="#try">Follow one key</a>
+  <div class="term rise d2" data-ui>
+    <div class="tbar" aria-hidden="true"><i></i><i></i><i></i><span>~/shop</span></div>
+<pre aria-label="A terminal running Cairn"><span class="dim">$</span> cat .env
+<span class="dim">cat: .env: No such file or directory</span>
+
+<span class="dim">$</span> cairn check
+✓ 1 task(s), fingerprint 1879adab77e3
+
+<span class="dim">$</span> cairn run dev
+Listening on :3000
+stripe key <b>[cairn:STRIPE_KEY]</b>
+db         <b>[cairn:DATABASE_URL]</b>
+NPM_TOKEN is not here
+
+<span class="dim">$</span> <span class="cur" aria-hidden="true"></span></pre>
   </div>
 </header>
 
+<p class="facts"><span>Encrypted with age, ML-KEM-768 and X25519</span><span>Signed with ML-DSA-65 and Ed25519</span><span>Sandboxed on macOS and Linux</span><span>453 tests</span></p>
+
 <main>
-<section class="split" id="try" aria-labelledby="try-h">
-  <div class="panel type-side">
-    <h2 id="try-h" class="in">Follow one key</h2>
-    <p class="in">Make up a key and see what each place holds. Your repository gets it encrypted, your config gets its name, and when the task prints it you get a placeholder.</p>
-    <label for="secret" class="in">A made-up key, not a real one</label>
-    <input id="secret" class="field in" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="secret-help">
-    <p id="secret-help" class="help in" aria-live="polite">Nothing you type leaves this page.</p>
-    <p class="help in">The screen filter catches slips, not a program set on getting a key out. <a href="#limits">Where it stops</a></p>
-  </div>
-  <div class="panel out-side" data-ui>
-    <div class="view in">
-      <h3>In your repository: cairn.secrets.age, encrypted</h3>
-      <pre><code><!--SEALED--></code></pre>
+<section id="try" aria-labelledby="try-h">
+  <h2 id="try-h" class="in">Print it any way you like.</h2>
+  <p class="sub in">Make up a key and choose how a task prints it. This is Cairn’s own filter, running in your browser: each copy it finds shows as the secret’s name. Nothing you type leaves this page.</p>
+  <div class="demo in">
+    <div class="term" data-ui>
+<pre id="out" aria-live="polite"></pre>
+      <details class="sealed">
+        <summary>And in the repository?</summary>
+<pre><span class="dim">$</span> head cairn.secrets.age
+<!--SEALED--></pre>
+      </details>
     </div>
-    <div class="view in">
-      <h3>In your config: only the name</h3>
-      <pre><code>"env": ["STRIPE_KEY"]</code></pre>
-    </div>
-    <div class="view in">
-      <h3>On your screen: a placeholder</h3>
-      <pre><code>$ cairn run dev
-charging with <b id="screen">[cairn:STRIPE_KEY]</b></code></pre>
-    </div>
-    <div class="view real in">
-      <h3>Inside the approved task: the real key</h3>
-      <pre><code>process.env.STRIPE_KEY
-<b id="task">sk_live_made_up_4eC39Hq</b></code></pre>
+    <div class="controls">
+      <label for="secret">A made-up key, not a real one</label>
+      <input id="secret" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="secret-help">
+      <p id="secret-help" class="help">Nothing you type leaves this page.</p>
+      <fieldset>
+        <legend class="vh">How the task prints it</legend>
+        <label class="tg">Print it as it is <input type="checkbox" data-form="plain" checked></label>
+        <label class="tg">Print it in base64 <input type="checkbox" data-form="b64" checked></label>
+        <label class="tg">Print it in hex <input type="checkbox" data-form="hex"></label>
+        <label class="tg">Put it in a link <input type="checkbox" data-form="url"></label>
+        <label class="tg">Print it backwards <input type="checkbox" data-form="rev"></label>
+        <label class="tg strong">Run it through Cairn <input type="checkbox" id="on" checked></label>
+      </fieldset>
     </div>
   </div>
+  <p class="help in">The filter catches slips, not a program set on getting a key out. <a href="#limits">Where it stops</a></p>
 </section>
 
-<section class="how" id="how" aria-labelledby="how-h">
-  <div class="intro">
-    <h2 id="how-h" class="in">Four moves</h2>
-    <p class="in">An agent can ask for a task by name. It cannot ask for anything at all with your keys attached.</p>
-  </div>
-  <div class="accordion in">
-    <article class="stage open">
-      <h3><button type="button" aria-expanded="true">Name the tasks</button></h3>
-      <div class="body">
-        <pre data-ui><code>{ "version": 1, "tasks": {
-  "dev":     { "argv": ["npm", "run", "dev"],
-               "env": ["DATABASE_URL", "STRIPE_KEY"] },
-  "install": { "argv": ["npm", "install"], "env": [] }
-} }</code></pre>
-        <p><code>cairn.json</code> lists each command and the secrets it receives. Nothing else gets them.</p>
-      </div>
+<section id="start" aria-labelledby="start-h">
+  <h2 id="start-h" class="in">Four commands to start.</h2>
+  <div class="steps">
+    <article class="in">
+      <h3>Make your key and the store.</h3>
+      <div class="copyline"><code>cairn init alice</code><button type="button" class="copy" data-copy="cairn init alice">Copy</button></div>
+<pre data-ui>Choose a passphrase of 12 characters or more; it cannot be recovered.
+✓ store created. Your key fingerprint is 534a 7fdd 9fd1 3908.
+  Commit cairn.secrets.age and cairn.members.json.</pre>
     </article>
-    <article class="stage">
-      <h3><button type="button" aria-expanded="false">Approve them</button></h3>
-      <div class="body">
-        <pre data-ui><code>$ cairn allow
-  dev: npm run dev   [secrets: DATABASE_URL, STRIPE_KEY]
-  install: npm install   [secrets: none]
-Passphrase to approve this:
-✓ approved</code></pre><!-- taste-skill-ignore: the command's real output -->
-        <p>A person approves the list with their passphrase. Change one argument and it must be approved again.</p>
-      </div>
+    <article class="in">
+      <h3>Save a secret, typed out of sight.</h3>
+      <div class="copyline"><code>cairn set STRIPE_KEY</code><button type="button" class="copy" data-copy="cairn set STRIPE_KEY">Copy</button></div>
+<pre data-ui>Passphrase:
+Value for STRIPE_KEY (hidden):
+✓ STRIPE_KEY saved.</pre>
     </article>
-    <article class="stage">
-      <h3><button type="button" aria-expanded="false">Run one</button></h3>
-      <div class="body">
-        <pre data-ui><code>$ cairn unlock
-✓ unlocked. Approved <!-- taste-skill-ignore: real output --> tasks run without your passphrase.
-$ cairn run dev
-  connecting with [cairn:DATABASE_URL]
-  ready on http://localhost:3000</code></pre>
-        <p>The task gets its secrets and no others. Unlocked tasks run in a sandbox.</p>
-      </div>
+    <article class="in">
+      <h3>Name the tasks, then approve them.</h3>
+      <div class="copyline"><code>cairn allow</code><button type="button" class="copy" data-copy="cairn allow">Copy</button></div>
+<pre data-ui>  dev: node server.js   [secrets: STRIPE_KEY, DATABASE_URL]
+Passphrase to approve this (Enter to cancel):
+✓ approved (1879adab77e3). Any change to the manifest will need approving again.</pre>
     </article>
-    <article class="stage">
-      <h3><button type="button" aria-expanded="false">Share them</button></h3>
-      <div class="body">
-        <pre data-ui><code>bob$   cairn whoami > bob.key
+    <article class="in">
+      <h3>Share them with a teammate.</h3>
+      <div class="copyline"><code>cairn members add bob bob.key</code><button type="button" class="copy" data-copy="cairn members add bob bob.key">Copy</button></div>
+<pre data-ui>bob$   cairn whoami &gt; bob.key
 alice$ cairn members add bob bob.key
 alice$ git commit cairn.secrets.age cairn.members.json
-bob$   cairn members approve</code></pre>
-        <p>No server and no account. The encrypted file travels with the code.</p>
-      </div>
+bob$   cairn members approve</pre>
     </article>
   </div>
 </section>
 
-<section class="holds" aria-labelledby="holds-h">
-  <div class="intro">
-    <h2 id="holds-h" class="in">What you get</h2>
-    <p class="in">Protections that are on from the first command, with nothing to host or switch on.</p>
-  </div>
-  <div class="board">
-    <article class="tile s6 blue">
-      <h3>Post-quantum encryption</h3>
-      <p>Git keeps old files for good, so the store is built to stay shut: ML-KEM-768 with X25519, in the age format.</p>
-      <pre data-ui aria-label="The command that makes a key"><code>$ cairn whoami
-age1pq1…</code></pre>
-    </article>
-    <article class="tile s6 red">
-      <h3>A swapped file is refused</h3>
-      <p>Every save is signed. A store that no approved member signed is never used, and an older one put back needs your say-so.</p>
-      <pre data-ui><code>$ cairn run dev
-The store was signed by a key that is not in the member list. It may have been replaced, so nothing in it was used.</code></pre>
-    </article>
-    <article class="tile s5 ink">
-      <h3>Keys you can read aloud</h3>
-      <p>Check a teammate's fingerprint with them before you add their key.</p>
-      <pre data-ui><code>bob   key 54a5 177a 0078 7a8a</code></pre>
-    </article>
-    <article class="tile s4 paper">
-      <h3>Installs get nothing</h3>
-      <p>An install task that asks for secrets is refused.</p>
-      <pre data-ui><code>"argv": ["npm", "install"],
-"env":  []</code></pre>
-    </article>
-    <article class="tile s3 blue">
-      <h3>Unlock once</h3>
-      <p>It locks itself again after 8 hours.</p>
-      <pre data-ui><code>$ cairn unlock
-✓ unlocked until 17:30</code></pre><!-- taste-skill-ignore: the command's real output -->
-    </article>
-    <article class="tile s6 navy">
-      <h3>Never locked in</h3>
-      <p>If Cairn disappears, the age program still opens your store with your key.</p>
-      <pre data-ui><code>$ age -d -i ~/.config/cairn/identity.age cairn.secrets.age</code></pre>
-    </article>
-    <article class="tile s3 half red">
-      <h3>No dependencies</h3>
-      <p>Only Node's own cryptography.</p>
-      <pre data-ui><code>"dependencies": {}</code></pre>
-    </article>
-    <article class="tile s3 half paper">
-      <h3>Tested on attacks</h3>
-      <p>Reported incidents are replayed in the tests.</p>
-      <pre data-ui><code>Tests  453 passed</code></pre>
-    </article>
+<section aria-labelledby="cov-h">
+  <h2 id="cov-h" class="in">What it covers.</h2>
+  <div class="cols">
+    <div class="in">
+      <h3>Off your screen</h3>
+      <p class="gsum">Anything a task prints is checked before you see it.</p>
+      <ul>
+        <li><b>Plain values</b>Shown as the secret’s name, such as [cairn:STRIPE_KEY].</li>
+        <li><b>Encoded copies</b>Base64, hex, URL-encoded and reversed copies are matched too.</li>
+        <li><b>Pieces split across writes</b>Held back until they can be checked whole.</li>
+        <li><b>Keys and JSON files</b>A PEM key line by line; each text field of a service-account file on its own.</li>
+      </ul>
+    </div>
+    <div class="in">
+      <h3>Out of reach of tasks</h3>
+      <p class="gsum">A task gets the secrets its approved entry names, nothing else.</p>
+      <ul>
+        <li><b>Only the names a task lists</b>cairn.json says which secrets each task gets.</li>
+        <li><b>A person approves each change</b>An edited cairn.json is untrusted until someone approves it at a terminal.</li>
+        <li><b>Installs get nothing</b>An install task that asks for secrets is refused: that is how the Nx attack worked.</li>
+        <li><b>A sandbox while unlocked</b>After cairn unlock, tasks run sandboxed on macOS and Linux. It locks again after 8 hours.</li>
+      </ul>
+    </div>
+    <div class="in">
+      <h3>Out of strangers’ hands</h3>
+      <p class="gsum">A store nobody you approved signed is never used.</p>
+      <ul>
+        <li><b>Every save signed twice</b>Ed25519 and ML-DSA-65, and both must be valid.</li>
+        <li><b>Older stores refused</b>A store put back from the past needs a person to accept it.</li>
+        <li><b>Keys you can read aloud</b>Check a teammate’s fingerprint with them before you add their key.</li>
+        <li><b>Never locked in</b>If Cairn disappears, the age program still opens your store with your key.</li>
+      </ul>
+    </div>
   </div>
 </section>
 
-<section class="attacks" aria-labelledby="attacks-h">
-  <h2 id="attacks-h" class="in">Built against these</h2>
-  <ul>
-    <li class="in"><span>A task prints its environment</span><span>Each value shows as its name</span></li>
-    <li class="in"><span>Base64 to slip past secret scanners</span><span>Encoded copies are matched too</span></li>
-    <li class="in"><span>The Nx install-script attack</span><span>Install tasks with secrets are refused</span></li>
-    <li class="in"><span>A pull request edits the config</span><span>Untrusted until a person approves it</span></li>
-    <li class="in"><span>A command check fooled by quoting</span><span>No shell, so shell syntax is only text</span></li>
-    <li class="in"><span>An agent reads an ignored .env</span><span>No plaintext file to read</span></li>
-    <li class="in"><span>A pull request adds a stranger's key</span><span>Nothing is encrypted to it unapproved</span></li>
-    <li class="in"><span>A symlink to your approved config</span><span>Tasks run in the real folder</span></li>
-  </ul>
-</section>
-
-<section class="limits" id="limits" aria-labelledby="limits-h">
-  <h2 id="limits-h" class="in">Where it stops</h2>
-  <div class="three">
-    <p class="in">A program running as you can read a running task's secrets.</p>
-    <p class="in">An agent that edits your code can send a task's secrets elsewhere.</p>
-    <p class="in">A history rewritten before you clone it can hide a newer store.</p>
+<section id="limits" aria-labelledby="lim-h">
+  <h2 id="lim-h" class="in">Where it holds, and where it stops.</h2>
+  <div class="ledger">
+    <div class="in">
+      <h3><i class="dot on" aria-hidden="true"></i>Holds</h3>
+      <ul>
+        <li><span>A task prints its environment</span><span>names shown</span></li>
+        <li><span>Base64 to slip past a scanner</span><span>matched too</span></li>
+        <li><span>The Nx install-script attack</span><span>refused</span></li>
+        <li><span>A pull request edits cairn.json</span><span>needs a person</span></li>
+        <li><span>A command check fooled by quoting</span><span>no shell, only text</span></li>
+        <li><span>An agent reads an ignored .env</span><span>no file to read</span></li>
+        <li><span>A pull request adds a stranger’s key</span><span>nothing encrypted to it</span></li>
+        <li><span>A symlink to your approved config</span><span>real folder used</span></li>
+      </ul>
+    </div>
+    <div class="in">
+      <h3><i class="dot" aria-hidden="true"></i>Stops</h3>
+      <ul>
+        <li><span>A program running as you</span><span>can read a running task</span></li>
+        <li><span>An agent that edits your code</span><span>can send secrets on</span></li>
+        <li><span>A history rewritten before you clone</span><span>can hide a newer store</span></li>
+        <li><span>An independent security review</span><span>not yet done</span></li>
+      </ul>
+    </div>
   </div>
-  <p class="note in">If an agent works on your code, assume it can get a task's secrets if it tries. Cairn keeps them out of plain files and off the screen. It is not a wall between you and your own programs.</p>
+  <p class="note in">If an agent works on your code, assume it can get a task’s secrets if it tries. Cairn keeps them out of plain files and off the screen. It is not a wall between you and your own programs.</p>
 </section>
 
-<section class="faq" id="questions" aria-labelledby="faq-h">
-  <h2 id="faq-h" class="in">Fair questions</h2>
-  <div class="cards">
-    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.3 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
-    <details class="card c2 in" name="faq"><summary><span class="tab">Agents</span><span class="q">Does it hide secrets from my agent?</span></summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
-    <details class="card c3 in" name="faq"><summary><span class="tab">Leavers</span><span class="q">What if someone leaves?</span></summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
-    <details class="card c1 in" name="faq"><summary><span class="tab">Server</span><span class="q">Do we need to host anything?</span></summary><p>No. Two files in your repository: the encrypted store and the members' public keys.</p></details>
-    <details class="card c2 in" name="faq"><summary><span class="tab">Systems</span><span class="q">Which machines does it run on?</span></summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap; <code>cairn doctor</code> says how to install it.</p></details>
+<section id="questions" aria-labelledby="faq-h">
+  <h2 id="faq-h" class="in">Questions.</h2>
+  <div class="faq">
+    <details class="in" name="faq" open><summary>Can I install it today?</summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.3 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
+    <details class="in" name="faq"><summary>Does it hide secrets from my agent?</summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
+    <details class="in" name="faq"><summary>What if someone leaves?</summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
+    <details class="in" name="faq"><summary>Do we need to host anything?</summary><p>No. Two files in your repository: the encrypted store and the members’ public keys.</p></details>
+    <details class="in" name="faq"><summary>Which machines does it run on?</summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap; <code>cairn doctor</code> says how to install it.</p></details>
+  </div>
+</section>
+
+<section id="install" class="end" aria-labelledby="end-h">
+  <h2 id="end-h" class="in">Start with cairn doctor.</h2>
+  <p class="sub in">It tells you what your project still keeps in plain text, and what to do about it.</p>
+  <div class="term in" data-ui>
+<pre><span class="dim">$</span> npm install --global @extrafemi-ai/cairn
+<span class="dim">$</span> cairn doctor
+✓ No plaintext .env files in this folder.
+! No Claude Code deny rule for .env files. Add "Read(./.env*)" under permissions.deny.
+✓ cairn.json is valid and approved (1879adab77e3).</pre>
+  </div>
+  <div class="actions in">
+    <a class="btn" href="https://www.npmjs.com/package/@extrafemi-ai/cairn">Install from npm</a>
+    <a href="https://github.com/obasaolorunfemi-ai/cairn">Read the source</a>
   </div>
 </section>
 </main>
 
 <footer>
-  <div class="notes">
-    <p><strong>Cairn</strong>, a stack of stones that marks the way. MIT licence, by Extrafemi.</p>
-    <span><a href="https://github.com/obasaolorunfemi-ai/cairn">Source on GitHub</a>, <a href="https://www.npmjs.com/package/@extrafemi-ai/cairn">package on npm</a></span>
-    <a href="#top">Back to top</a>
-  </div>
-  <a class="shout in" href="#how">cairn init you</a>
-  <div class="meta">
-    <span>Sibling tools: <a href="https://assay.extrafemi.com">Assay</a>, <a href="https://lodestone.extrafemi.com">Lodestone</a>, <a href="https://chisel.extrafemi.com">Chisel</a></span>
-    <span>Version 0.3, early software, no independent review yet</span>
-  </div>
+  <a href="https://labs.extrafemi.com" class="logo"><img src="/extrafemi-labs.png" alt="Extrafemi Labs" width="101" height="28"></a>
+  <span>Cairn 0.3, MIT licence. Early software, no independent review yet.</span>
+  <nav aria-label="Project">
+    <a href="https://github.com/obasaolorunfemi-ai/cairn">GitHub</a>
+    <a href="https://www.npmjs.com/package/@extrafemi-ai/cairn">npm</a>
+    <a href="https://github.com/obasaolorunfemi-ai/cairn/blob/main/SECURITY.md">Security</a>
+  </nav>
+  <span class="sib">Sibling tools: <a href="https://assay.extrafemi.com">Assay</a>, <a href="https://lodestone.extrafemi.com">Lodestone</a>, <a href="https://chisel.extrafemi.com">Chisel</a></span>
 </footer>
+</div>
 <script type="module">/*SCRIPT*/</script>
 </body>
 </html>
