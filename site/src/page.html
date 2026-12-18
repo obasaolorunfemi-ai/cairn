@@ -202,7 +202,7 @@ The store was signed by a key that is not in the member list. It may have been r
     <article class="tile s3 half paper">
       <h3>Tested on attacks</h3>
       <p>Reported incidents are replayed in the tests.</p>
-      <pre data-ui><code>Tests  425 passed</code></pre>
+      <pre data-ui><code>Tests  453 passed</code></pre>
     </article>
   </div>
 </section>
@@ -226,7 +226,7 @@ The store was signed by a key that is not in the member list. It may have been r
   <div class="three">
     <p class="in">A program running as you can read a running task's secrets.</p>
     <p class="in">An agent that edits your code can send a task's secrets elsewhere.</p>
-    <p class="in">A new clone cannot tell that the store it finds is out of date.</p>
+    <p class="in">A history rewritten before you clone it can hide a newer store.</p>
   </div>
   <p class="note in">If an agent works on your code, assume it can get a task's secrets if it tries. Cairn keeps them out of plain files and off the screen. It is not a wall between you and your own programs.</p>
 </section>
@@ -234,11 +234,11 @@ The store was signed by a key that is not in the member list. It may have been r
 <section class="faq" id="questions" aria-labelledby="faq-h">
   <h2 id="faq-h" class="in">Fair questions</h2>
   <div class="cards">
-    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.2 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
+    <details class="card c1 in" name="faq" open><summary><span class="tab">Release</span><span class="q">Can I install it today?</span></summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.3 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
     <details class="card c2 in" name="faq"><summary><span class="tab">Agents</span><span class="q">Does it hide secrets from my agent?</span></summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
     <details class="card c3 in" name="faq"><summary><span class="tab">Leavers</span><span class="q">What if someone leaves?</span></summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
     <details class="card c1 in" name="faq"><summary><span class="tab">Server</span><span class="q">Do we need to host anything?</span></summary><p>No. Two files in your repository: the encrypted store and the members' public keys.</p></details>
-    <details class="card c2 in" name="faq"><summary><span class="tab">Systems</span><span class="q">Which machines does it run on?</span></summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap.</p></details>
+    <details class="card c2 in" name="faq"><summary><span class="tab">Systems</span><span class="q">Which machines does it run on?</span></summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap; <code>cairn doctor</code> says how to install it.</p></details>
   </div>
 </section>
 </main>
@@ -252,7 +252,7 @@ The store was signed by a key that is not in the member list. It may have been r
   <a class="shout in" href="#how">cairn init you</a>
   <div class="meta">
     <span>Sibling tools: <a href="https://assay.extrafemi.com">Assay</a>, <a href="https://lodestone.extrafemi.com">Lodestone</a>, <a href="https://chisel.extrafemi.com">Chisel</a></span>
-    <span>Version 0.2, early software, no independent review yet</span>
+    <span>Version 0.3, early software, no independent review yet</span>
   </div>
 </footer>
 <script type="module">/*SCRIPT*/</script>
