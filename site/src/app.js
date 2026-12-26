@@ -46,6 +46,53 @@ addEventListener('click', (e) => {
   if (hash) for (const el of document.getElementById(hash.slice(1))?.querySelectorAll('.wait') ?? []) el.classList.remove('wait');
 });
 
+// The stories drift sideways in a loop. Swiping and dragging work, and it waits for a reader.
+const reel = document.querySelector('.reel');
+if (reel) {
+  const row = reel.firstElementChild;
+  const own = [...row.children];
+  let at = 0, over = false, until = 0, last = 0, grab = null, near = false, moved = false;
+  const wait = (ms) => { until = performance.now() + ms; };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!still) {
+    for (const card of own) {
+      const copy = card.cloneNode(true);
+      copy.ariaHidden = 'true';
+      for (const a of copy.querySelectorAll('a')) a.tabIndex = -1;
+      row.append(copy);
+    }
+    const step = (now) => {
+      const gone = Math.min(now - last, 50);
+      last = now;
+      const lap = row.children[own.length].offsetLeft - own[0].offsetLeft;
+      if (Math.abs(reel.scrollLeft - at) > 2) at = reel.scrollLeft;
+      const held = over || grab || now < until || reel.matches(':focus-visible, :has(:focus-visible)');
+      if (!held) at += gone * 0.045;
+      if (at >= lap) { at -= lap; if (grab) grab.from -= lap; reel.scrollLeft = at; } else if (!held) reel.scrollLeft = at;
+      if (near) requestAnimationFrame(step);
+    };
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !near) { last = performance.now(); requestAnimationFrame(step); }
+      near = e.isIntersecting;
+    }).observe(reel);
+  }
+  reel.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') over = true; });
+  reel.addEventListener('pointerleave', () => { over = false; });
+  for (const name of ['touchstart', 'touchmove', 'touchend', 'wheel']) reel.addEventListener(name, () => wait(4000), { passive: true });
+  reel.addEventListener('pointerdown', (e) => {
+    moved = false;
+    if (e.pointerType === 'mouse' && e.button === 0) grab = { x: e.clientX, from: reel.scrollLeft };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!grab) return;
+    if (Math.abs(e.clientX - grab.x) > 5) { moved = true; reel.classList.add('held'); }
+    if (moved) reel.scrollLeft = grab.from + grab.x - e.clientX;
+  });
+  for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => { grab = null; reel.classList.remove('held'); });
+  reel.addEventListener('dragstart', (e) => e.preventDefault());
+  reel.addEventListener('click', (e) => { if (moved) e.preventDefault(); }, true);
+}
+
 // The bar is clear at the top and gets a ground once the page moves under it.
 const bar = document.querySelector('.bar');
 const ground = () => bar.classList.toggle('moved', scrollY > 8);

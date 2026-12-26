@@ -100,6 +100,17 @@ main .first h2{font-size:min(10.2vw,140px);line-height:.98;letter-spacing:-.055e
 .cells h3{text-align:center}
 .cells h3,.steps h3,.ledger h3{font-size:21px;font-weight:500;letter-spacing:-.025em;line-height:1.25}
 
+/* Stories. The row drifts by itself and waits while someone reads, holds or tabs into it. */
+.reel{margin-top:clamp(36px,4vw,56px);padding:4px 0 28px;overflow-x:auto;scrollbar-width:none;cursor:grab;text-align:left}.reel::-webkit-scrollbar{display:none}
+.reel.held{cursor:grabbing;user-select:none}.reel:focus-visible{outline-offset:-3px}
+.reel ul{display:flex;width:max-content;padding-left:clamp(20px,4.5vw,64px)}
+.reel li{display:flex;flex-direction:column;flex:none;width:400px;height:400px;margin-right:16px;padding:28px 28px 16px;border-radius:var(--r);background:#fff;box-shadow:0 0 0 1px var(--line)}
+.reel li:nth-child(even){background:linear-gradient(180deg,#d3defb,#e4eaff)}
+.fig{font-size:17px;color:var(--soft)}.fig b{display:block;font-size:72px;font-weight:400;line-height:1;letter-spacing:-.06em;color:var(--act)}
+.reel h3{margin:auto 0 8px;font-size:21px;font-weight:500;letter-spacing:-.025em;line-height:1.25}
+.reel h3+p{font-size:16px;line-height:1.45}
+.src{display:flex;gap:20px;margin-top:6px}.src a{display:flex;align-items:center;min-height:44px;font-size:16px;font-weight:500;color:var(--act);text-decoration:underline}
+
 /* The key window. */
 .start{padding-bottom:clamp(88px,10vw,152px)}
 .start h1{margin-top:clamp(48px,5.5vw,84px);text-align:center;font-size:min(12.4vw,164px);line-height:.96;letter-spacing:-.06em}
@@ -241,6 +252,7 @@ footer{background:#fff;color:var(--soft);font-size:16px;overflow:hidden}
   .cells{grid-template-columns:minmax(0,1fr)}
   .cells article,.cells article:first-child,.cells article:last-child{padding:28px 0 36px;border-left:0}
   .cells article+article{border-top:1px solid var(--line)}
+  .reel li{width:320px;height:320px;margin-right:12px;padding:20px 20px 8px}.fig{font-size:16px}.fig b{font-size:50px}.reel h3{font-size:19px;margin-bottom:4px}.reel h3+p{font-size:15px;line-height:1.4}.src{margin-top:0}
   .tabs{gap:6px}.tabs .btn{padding:0 12px}
   .hero-in .lead{max-width:21em;font-size:15px}
   .start .lead{font-size:15px}
