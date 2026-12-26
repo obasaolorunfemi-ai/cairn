@@ -1,58 +1,4 @@
-// The live demo and the page's small movements. createRedactor above is Cairn's own.
-const input = document.getElementById('secret');
-const out = document.getElementById('out');
-const help = document.getElementById('secret-help');
-const on = document.getElementById('on');
-const forms = [...document.querySelectorAll('[data-form]')];
-
-const hex = (s) => Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, '0')).join('');
-const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-const printed = {
-  plain: ['stripe key  ', (k) => k],
-  b64: ['as base64   ', b64],
-  hex: ['as hex      ', hex],
-  url: ['in a link   ', (k) => `https://api.example/charge?key=${encodeURIComponent(k)}`],
-  rev: ['backwards   ', (k) => [...k].reverse().join('')],
-};
-
-function line(label, text, hit) {
-  const row = document.createDocumentFragment();
-  row.append(label);
-  // Mark each placeholder the filter wrote, so it reads like the terminal above.
-  for (const part of text.split(/(\[cairn:STRIPE_KEY\])/)) {
-    if (!part) continue;
-    if (hit && part === '[cairn:STRIPE_KEY]') {
-      const b = document.createElement('b');
-      b.textContent = part;
-      row.append(b);
-    } else row.append(part);
-  }
-  row.append('\n');
-  return row;
-}
-
-function draw() {
-  const key = input.value;
-  const long = key.length >= 6;
-  help.textContent = long ? 'Nothing you type leaves this page.' : 'Use six characters or more: shorter values are not filtered.';
-  const filter = on.checked && long ? createRedactor({ STRIPE_KEY: key }) : null; // the real filter
-  out.replaceChildren();
-  const dim = document.createElement('span');
-  dim.className = 'dim';
-  dim.textContent = '$ cairn run dev\n';
-  out.append(dim, 'Listening on :3000\n');
-  for (const box of forms) {
-    if (!box.checked) continue;
-    const [label, show] = printed[box.dataset.form];
-    const raw = show(key);
-    out.append(line(label, filter ? filter.redact(raw) : raw, !!filter));
-  }
-}
-input.addEventListener('input', draw);
-on.addEventListener('change', draw);
-for (const box of forms) box.addEventListener('change', draw);
-draw();
-
+// What every page shares: copy buttons, entrances and the bar.
 for (const button of document.querySelectorAll('[data-copy]')) {
   button.addEventListener('click', async () => {
     try {
@@ -83,3 +29,41 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObse
     }
   }
 }
+
+// The footer name lands each time it comes into view, and rests when it leaves.
+const giant = document.querySelector('.giant');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => {
+    const seen = e.intersectionRatio >= 0.25;
+    if (seen) giant.classList.replace('wait', 'go') || giant.classList.add('go');
+    else if (!e.isIntersecting) { giant.classList.remove('go'); giant.classList.add('wait'); }
+  }, { threshold: [0, 0.25] }).observe(giant);
+}
+
+// A link to a section shows it at once, so nobody lands on content still waiting to fade in.
+addEventListener('click', (e) => {
+  const hash = e.target.closest('a')?.hash;
+  if (hash) for (const el of document.getElementById(hash.slice(1))?.querySelectorAll('.wait') ?? []) el.classList.remove('wait');
+});
+
+// The bar is clear at the top and gets a ground once the page moves under it.
+const bar = document.querySelector('.bar');
+const ground = () => bar.classList.toggle('moved', scrollY > 8);
+addEventListener('scroll', ground, { passive: true });
+ground();
+
+// Glide between sections of this page, but land at once when arriving from another.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  addEventListener('load', () => setTimeout(() => { document.documentElement.style.scrollBehavior = 'smooth'; }, 400));
+}
+
+// The small-screen menu closes on a choice, a tap elsewhere or Escape.
+const menu = document.querySelector('.menu');
+addEventListener('click', (e) => {
+  if (menu.open && (e.target.closest('.sheet a') || !menu.contains(e.target))) menu.open = false;
+});
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !menu.open) return;
+  menu.open = false;
+  menu.querySelector('summary').focus();
+});

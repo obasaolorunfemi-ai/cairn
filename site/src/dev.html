@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cairn for developers: try it, then set it up</title>
+<meta name="description" content="Try Cairn’s own filter in your browser, then set up a store, save a secret, approve a task and share it, in four commands.">
+<link rel="canonical" href="https://cairn.extrafemi.com/dev/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eceef8">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cairn.extrafemi.com/dev/">
+<meta property="og:title" content="Cairn for developers: try it, then set it up">
+<meta property="og:description" content="Try Cairn’s own filter in your browser, then set up a store, save a secret, approve a task and share it, in four commands.">
+<meta property="og:image" content="https://cairn.extrafemi.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Secrets, used and never shown. A stack of blue slabs, encrypted at the base and showing names only at the top.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<!--BAR-->
+<header class="hero low">
+  <div class="wrap">
+    <h1 id="top" class="rise"><span>Try it here,</span> <b>then set it up</b></h1>
+    <p class="lead rise d2">Make up a key and choose how a task prints it. This is Cairn’s own filter, running in your browser: each copy it finds shows as the secret’s name. Nothing you type leaves this page.</p>
+    <div class="copyline rise d3">
+      <code>npm i -g @extrafemi-ai/cairn</code>
+      <button type="button" class="copy" data-copy="npm install --global @extrafemi-ai/cairn">Copy</button>
+    </div>
+  </div>
+</header>
+<main class="dev-page">
+<section id="try" aria-label="Try the filter">
+<div class="wrap">
+  <div class="demo">
+    <div class="term" data-ui>
+<pre id="out" aria-live="polite"></pre>
+      <details class="sealed">
+        <summary>And in the repository?</summary>
+<pre><span class="dim">$</span> head cairn.secrets.age
+<!--SEALED--></pre>
+      </details>
+    </div>
+    <div class="controls">
+      <label for="secret">A made-up key, not a real one</label>
+      <input id="secret" type="text" value="sk_live_made_up_4eC39Hq" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="secret-help">
+      <p id="secret-help" class="help">Nothing you type leaves this page.</p>
+      <fieldset>
+        <legend class="vh">How the task prints it</legend>
+        <label class="tg">Print it as it is <input type="checkbox" data-form="plain" checked></label>
+        <label class="tg">Print it in base64 <input type="checkbox" data-form="b64" checked></label>
+        <label class="tg">Print it in hex <input type="checkbox" data-form="hex" checked></label>
+        <label class="tg">Put it in a link <input type="checkbox" data-form="url" checked></label>
+        <label class="tg">Print it backwards <input type="checkbox" data-form="rev" checked></label>
+        <label class="tg strong">Run it through Cairn <input type="checkbox" id="on" checked></label>
+      </fieldset>
+    </div>
+  </div>
+  <p class="help in">The filter catches slips, not a program set on getting a key out. <a href="/#limits">Where it stops</a></p>
+</div>
+</section>
+
+<section id="start" aria-labelledby="start-h">
+<div class="wrap">
+  <h2 id="start-h" class="in"><span>Four commands</span> <b>to start.</b></h2>
+  <div class="steps">
+    <article class="in">
+      <h3>Make your key and the store.</h3>
+      <div class="copyline"><code>cairn init alice</code><button type="button" class="copy" data-copy="cairn init alice">Copy</button></div>
+<pre data-ui>Choose a passphrase of 12 characters or more; it cannot be recovered.
+✓ store created. Your key fingerprint is 534a 7fdd 9fd1 3908.
+  Commit cairn.secrets.age and cairn.members.json.</pre>
+    </article>
+    <article class="in">
+      <h3>Save a secret, typed out of sight.</h3>
+      <div class="copyline"><code>cairn set STRIPE_KEY</code><button type="button" class="copy" data-copy="cairn set STRIPE_KEY">Copy</button></div>
+<pre data-ui>Passphrase:
+Value for STRIPE_KEY (hidden):
+✓ STRIPE_KEY saved.</pre>
+    </article>
+    <article class="in">
+      <h3>Name the tasks, then approve them.</h3>
+      <div class="copyline"><code>cairn allow</code><button type="button" class="copy" data-copy="cairn allow">Copy</button></div>
+<pre data-ui>  dev: node server.js   [secrets: STRIPE_KEY, DATABASE_URL]
+Passphrase to approve this (Enter to cancel):
+✓ approved (1879adab77e3). Any change to the manifest will need approving again.</pre>
+    </article>
+    <article class="in">
+      <h3>Share them with a teammate.</h3>
+      <div class="copyline"><code>cairn members add bob bob.key</code><button type="button" class="copy" data-copy="cairn members add bob bob.key">Copy</button></div>
+<pre data-ui>bob$   cairn whoami &gt; bob.key
+alice$ cairn members add bob bob.key
+alice$ git commit cairn.secrets.age cairn.members.json
+bob$   cairn members approve</pre>
+    </article>
+  </div>
+</div>
+</section>
+</main>
+<!--FOOTER-->
+<script type="module">/*DEMO*/</script>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
