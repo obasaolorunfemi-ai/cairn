@@ -27,6 +27,8 @@ export interface RunOptions {
   detached?: boolean;
   /** Run the task inside the sandbox, with a minimal environment and its own temporary folder. */
   confine?: Confinement;
+  /** Given, when the task ends, the secrets it printed, by name. They were hidden; a person should still know. */
+  onPrinted?: (printed: Record<string, string>) => void;
 }
 
 /**
@@ -153,6 +155,8 @@ export async function runTask(o: RunOptions): Promise<number> {
       }
       cleanup(); // after its last words, so that what Cairn says about the task comes below them
       if (command.noSockets && code !== 0) note('Unix sockets were refused to this task, because other programs here listen on ones it could reach. If it needs them, approve "sockets": true under its "sandbox".');
+      for (const [name, places] of redactor.replaced) note(`${name} was in this task's output and was hidden (${places} place${places === 1 ? '' : 's'}). Find what prints it: run without Cairn, or sent to a log, it would show.`);
+      if (redactor.replaced.size) o.onPrinted?.(Object.fromEntries(Object.entries(values).filter(([name]) => redactor.replaced.has(name))));
       resolveRun(code ?? (signal ? 128 + ((osConstants.signals as Record<string, number>)[signal] ?? 0) : 1));
     });
   });

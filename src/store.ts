@@ -11,13 +11,14 @@
 // compares it with the newest this machine has used and with the signed stores in git history, and refuses an older one
 // until a person accepts it. Limit: someone who rewrites the history you clone can leave the newer ones out.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AgeError, decrypt, encrypt } from './age/format.js';
 import { CairnError } from './errors.js';
 import { fileHistory, HistoryUnreadable } from './git.js';
 import { ownKey, type IdentityStore } from './identity.js';
 import { checkMembers, describeMembers, memberKeyOf, membersHash, parseMembers, serializeMembers, type Member, type MemberKey, type MemberList } from './members.js';
+import type { LeakLog } from './leaks.js';
 import type { Presence } from './presence.js';
 import { signerId, signingPublicKeys, signMessage, verifyMessage } from './signing.js';
 import type { SecretSource } from './source.js';
@@ -114,6 +115,8 @@ export interface StoreContext {
   trust: TrustStore;
   /** Told something a person should know that does not stop the work. */
   warn?: (message: string) => void;
+  /** What is remembered about leaked values. With `warn`, opening a store says which of its values to replace. */
+  leaks?: LeakLog;
 }
 
 const storePath = (dir: string): string => resolve(join(dir, STORE_FILE));
@@ -225,6 +228,7 @@ function readStore(ctx: StoreContext, list: MemberList): StoreContents {
     ctx.trust.saveStoreRecord?.(storePath(ctx.dir), { newest: verdict.newest.at, newestDigest: verdict.newest.digest, using });
     if (verdict.otherBranch && !was.startsWith(digest)) ctx.warn?.(`This branch has an older store (saved by ${contents.savedBy}, ${contents.savedAt}) than another branch you have used. Its values may be out of date.`);
   }
+  if (ctx.warn) ctx.leaks?.remind(realpathSync(storePath(ctx.dir)), contents.secrets, ctx.warn);
   return contents;
 }
 

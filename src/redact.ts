@@ -18,6 +18,8 @@ export interface Redactor {
   /** Names whose value was too short to redact. */
   readonly skipped: string[];
   readonly variantCount: number;
+  /** How many copies of each secret have been replaced so far, by name. */
+  readonly replaced: ReadonlyMap<string, number>;
 }
 
 const MIN_DERIVED = 6;
@@ -78,7 +80,11 @@ function fieldsOf(value: string): string[] {
  * each field of one that is JSON or a list of NAME=value lines, because programs take those apart.
  */
 export function variantsOf(value: string): string[] {
-  const set = new Set(formsOf(value));
+  return [...new Set([value, ...partsOf(value)].flatMap(formsOf))];
+}
+
+/** The pieces of a value that are secret in their own right: lines, JSON fields, the right-hand side of NAME=value. */
+export function partsOf(value: string): string[] {
   // "\\n" written out, as in a key held in JSON or squeezed onto one line, also ends a line.
   const lines = value.split(/\r\n|\r|\n|\\n/);
   const parts = new Set(fieldsOf(value));
@@ -89,11 +95,11 @@ export function variantsOf(value: string): string[] {
       if (assigned) parts.add(assigned);
     }
   }
-  for (const part of parts) if (isSecretLine(part) && !PUBLIC_URL.test(part)) for (const f of formsOf(part)) set.add(f);
-  return [...set];
+  return [...parts].filter((part) => isSecretLine(part) && !PUBLIC_URL.test(part));
 }
 
-function formsOf(value: string): string[] {
+/** One text, in each encoding. */
+export function formsOf(value: string): string[] {
   const bytes = Buffer.from(value, 'utf8');
   const set = new Set<string>([value]);
   const add = (s: string): void => {
@@ -115,23 +121,30 @@ function formsOf(value: string): string[] {
 
 export function createRedactor(secrets: Record<string, string>, opts: RedactorOptions = {}): Redactor {
   const minLength = opts.minLength ?? 6;
-  const labelOf = new Map<string, string>();
+  const nameOf = new Map<string, string>();
+  const replaced = new Map<string, number>();
   const skipped: string[] = [];
   for (const [name, value] of Object.entries(secrets)) {
     if (typeof value !== 'string' || value.length < minLength) {
       skipped.push(name);
       continue;
     }
-    for (const v of variantsOf(value)) if (!labelOf.has(v)) labelOf.set(v, `[cairn:${name}]`);
+    for (const v of variantsOf(value)) if (!nameOf.has(v)) nameOf.set(v, name);
   }
-  const variants = [...labelOf.keys()].sort((a, b) => b.length - a.length);
+  const variants = [...nameOf.keys()].sort((a, b) => b.length - a.length);
   const source = variants.length ? variants.map(escapeRe).join('|') : null;
   const maxLen = variants[0]?.length ?? 0;
   const byFirst = new Map<string, string[]>(); // a PEM key has hundreds of forms; only look at those that could match
   for (const v of variants) byFirst.set(v[0] as string, [...(byFirst.get(v[0] as string) ?? []), v]);
 
   const replaceAll = (text: string): string =>
-    source ? text.replace(new RegExp(source, 'g'), (m) => labelOf.get(m) ?? '[redacted]') : text;
+    source
+      ? text.replace(new RegExp(source, 'g'), (m) => {
+          const name = nameOf.get(m) as string;
+          replaced.set(name, (replaced.get(name) ?? 0) + 1);
+          return `[cairn:${name}]`;
+        })
+      : text;
 
   const spans = (buf: string): Array<[number, number]> => {
     const out: Array<[number, number]> = [];
@@ -159,6 +172,7 @@ export function createRedactor(secrets: Record<string, string>, opts: RedactorOp
   return {
     skipped,
     variantCount: variants.length,
+    replaced,
     redact: replaceAll,
     stream(): RedactStream {
       let buf = '';

@@ -9,7 +9,7 @@ Please report a vulnerability privately, not in a public issue: use GitHub's **R
 - **No runtime dependencies.** Cairn uses Node's built-in modules only. Installing it brings in nothing else.
 - **No postinstall script.** Installing never runs code.
 - **No network access, no telemetry, no logging.** Cairn never sends a value, and stores values only encrypted. Its error messages name tasks and variables, never values (a test checks this).
-- **Four files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes, and when the newest store used was saved) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run.
+- **Five files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes, and when the newest store used was saved) `leaks.json` (see [Leaks](#leaks)) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run. `cairn scan --before-commits` also writes a git hook, which holds no secret.
 
 ## What it defends against, and what it does not
 
@@ -35,7 +35,7 @@ The manifest is untrusted until a person approves it with `cairn allow` and thei
 
 ## The unlocked process
 
-`cairn unlock` holds the key in a background process listening on a socket only your account can open. It accepts three requests: status, lock, and run a named task from a manifest you approved. It takes no arguments or environment from the caller. It is started with Node's debugger signal disabled and without `NODE_OPTIONS`, and receives the key on standard input, never in arguments or the environment. Any program running as you can use it to run approved tasks, or lock it.
+`cairn unlock` holds the key in a background process listening on a socket only your account can open. It accepts four requests: status, lock, run a named task from a manifest you approved, and check a commit for secrets (see [Leaks](#leaks)). It takes no arguments or environment from the caller. It is started with Node's debugger signal disabled and without `NODE_OPTIONS`, and receives the key on standard input, never in arguments or the environment. Any program running as you can use it to run approved tasks, check a commit, or lock it.
 
 Because the caller may be confined and may have edited a task's code, tasks it starts are sandboxed (`src/sandbox.ts`) and receive a minimal environment. `src/sandbox.test.ts` replaces a task's script with one that tries to get out, on both systems. `cairn unlock` refuses where it cannot sandbox; `--no-sandbox` turns the sandbox off. Known to remain on both: connections to services listening on localhost; files written into the project that you later run yourself; the task's own secrets.
 
@@ -67,6 +67,16 @@ A signature shows who saved a store, not that it is the latest. Cairn refuses an
 A store older than the record, committed on a branch whose history never had the newer one, while git still has the newer one on another branch, is what switching branch looks like. Cairn then warns and carries on, without lowering the record. So someone who can push can offer a branch with old values, and you would have to switch to it and pass the warning. Each save is dated later than the store it replaces, so one member's fast clock does not shut the others out; members still on 0.1.0 do not do this.
 
 The record is kept per folder. A program running as you can delete it, though it cannot write a false one.
+
+## Leaks
+
+`cairn scan` and the end-of-task warning (`src/scan.ts`, `src/leaks.ts`) report names and places, never values.
+
+**The record.** `leaks.json` holds, for each value that a task printed or that was found in git history: its name, the dates, where it was, which stores held it, and a fingerprint. The fingerprint is an HMAC-SHA256 of the name and value under a key derived from your private key, so the file does not let anyone test guesses. It tells Cairn that a value has been replaced without keeping the value. The record is not signed: a program running as you can delete it or change it, which loses or invents a reminder and gives away nothing. Running `cairn scan` again finds what is still in history.
+
+**Checking a commit while unlocked.** Any program running as you can ask the unlocked process to do this, and could write a file of guesses to be told which one is right. So it answers only about values nobody could guess: 16 characters or more of random-looking text, on their own. An address with a password in it is looked for by the password alone, and only if that is random too. `cairn scan`, and the check when you type your passphrase, look for the rest.
+
+**The check can be skipped,** with `git commit --no-verify`, by deleting the hook, or by a program that writes to git directly. It is there to catch mistakes, not an attacker.
 
 ## Hooks
 
