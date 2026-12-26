@@ -1,8 +1,10 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { loadManifest } from './manifest.js';
-import { FileTrustStore } from './trust.js';
+import { day, notesFor, reminder, visible } from './leaks.js';
+import { STORE_FILE } from './store.js';
+import { FileTrustStore, trustHome } from './trust.js';
 import { CairnError } from './errors.js';
 import { sandboxAdvice } from './sandbox.js';
 
@@ -67,6 +69,18 @@ export function diagnose(cwd: string, opts: { home?: string; trustHome?: string 
         : { level: 'warn', message: `cairn.json is valid but not approved (${hash.slice(0, 12)}). Read it, then run "cairn allow" in a terminal.` });
     } catch (e) {
       out.push({ level: 'fail', message: e instanceof CairnError ? e.message : 'cairn.json could not be read.' });
+    }
+  }
+
+  // 4. Secrets that got out and are still in use, as of the last time the store was opened here.
+  const store = join(cwd, STORE_FILE);
+  if (existsSync(store)) {
+    const notes = notesFor(opts.trustHome ?? trustHome(), realpathSync(store));
+    if (!notes) out.push({ level: 'warn', message: 'The record of leaked secrets (leaks.json) could not be read, so there may be some to replace. "cairn scan" looks again.' });
+    const recent = Date.now() - 7 * 86_400_000;
+    for (const n of notes ?? []) {
+      if (n.leaked) out.push({ level: 'fail', message: reminder(n) });
+      if (n.printed && Date.parse(n.printed.at) > recent) out.push({ level: 'warn', message: `The task "${visible(n.printed.task)}" printed ${visible(n.name)}, last on ${day(n.printed.at)}. It was hidden. Find what prints it.` });
     }
   }
   const advice = sandboxAdvice();

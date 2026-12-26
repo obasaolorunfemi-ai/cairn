@@ -1,23 +1,27 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import type { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { agentProcess, agentStatus, DEFAULT_HOURS, lockAgent, runViaAgent, startAgent } from './agent.js';
+import { agentProcess, agentStatus, checkViaAgent, DEFAULT_HOURS, lockAgent, runViaAgent, startAgent } from './agent.js';
 import { diagnose } from './doctor.js';
 import { CairnError } from './errors.js';
 import { KeyFile, memoryIdentityStore, MIN_PASSPHRASE } from './identity.js';
+import { HistoryUnreadable, hooksFolder, repositoryRoot, stagedTree } from './git.js';
 import { ttyInput, type SecretInput } from './input.js';
+import { LeakLog, visible } from './leaks.js';
 import { lintManifest, loadManifest, manifestHash, parseManifest } from './manifest.js';
 import { describeMembers, formatMemberKey, keyFingerprint, memberKeyOf, parseMemberKey, type MemberKey } from './members.js';
 import { ttyPresence, type Presence } from './presence.js';
 import { runTask } from './run.js';
 import { socketsExposed } from './sandbox.js';
+import { scanCommit, scanProject, type CommitCheck, type Hit } from './scan.js';
 import {
   acceptOlderStore,
   addMember,
   approveMembers,
   initStore,
   inspectStore,
+  openStore,
   readMembers,
   removeMember,
   secretNames,
@@ -49,6 +53,13 @@ Use
   cairn lock                          end that now
   cairn accept-older                  use a store older than the last one used here (needs a person)
   cairn doctor                        look for plaintext .env files and missing protections
+
+Leaks
+  cairn scan                          look for your secrets in this project's files and all its git history
+  cairn scan --commit                 look only at what is about to be committed; fails if a secret is there
+  cairn scan --before-commits         have git do that before every commit here
+  cairn leaked <NAME>                 mark a value as leaked: Cairn reminds you until you save a new one
+  cairn leaked <NAME> --dismiss       stop reminding you about the value it has now
 
 Team
   cairn whoami                        your member key, to send to a member
@@ -94,9 +105,6 @@ function defaultDeps(overrides: Partial<CliDeps>): CliDeps {
 }
 
 const usage = (line: string): CairnError => new CairnError('usage', `Usage: ${line}`);
-
-/** Anything outside printable ASCII is shown escaped, so a manifest cannot hide text from the person approving it. */
-const visible = (s: string): string => s.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 /** A member key as pasted, or the path of a file holding one. */
 function memberKeyFrom(d: CliDeps, given: string): MemberKey {
@@ -146,7 +154,118 @@ const context = (d: CliDeps, identity: string): StoreContext => ({
   warn: (message) => void d.stderr.write(`[cairn] ${message}\n`),
   identity: memoryIdentityStore(identity),
   trust: new FileTrustStore(d.home, approvalKey(identity)),
+  leaks: new LeakLog(d.home, identity),
 });
+
+const MAX_SHOWN = 20;
+
+function showHits(io: Io, hits: Hit[]): void {
+  for (const h of hits.slice(0, MAX_SHOWN)) io.out(`    ${h.name}  ${visible(h.path)}${h.line === undefined ? '' : `:${h.line}`}\n`);
+  if (hits.length > MAX_SHOWN) io.out(`    and ${hits.length - MAX_SHOWN} more\n`);
+}
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+async function scan(d: CliDeps, io: Io): Promise<number> {
+  readMembers(d.cwd);
+  const ctx = context(d, await unlockKey(d));
+  const secrets = openStore(ctx);
+  const r = scanProject(realpathSync(d.cwd), secrets);
+  const toReplace = new Set<string>();
+  for (const h of r.history) {
+    const where = `in git history as ${h.path}, ${h.pushed ? 'and pushed' : 'not seen pushed'}`;
+    if (!ctx.leaks?.found(h.name, secrets[h.name] as string, where)) continue;
+    toReplace.add(h.name);
+  }
+  if (r.files.length) {
+    io.out('✗ In plaintext in files here now:\n');
+    showHits(io, r.files);
+    io.out('  Delete each copy, or have the program take it from its environment through "cairn run".\n');
+  }
+  const pushed = r.history.filter((h) => h.pushed);
+  const local = r.history.filter((h) => !h.pushed);
+  if (pushed.length) {
+    io.out('✗ In git history, and on a remote branch:\n');
+    showHits(io, pushed);
+  }
+  if (local.length) {
+    io.out('✗ In git history here. No remote branch this copy knows of has it:\n');
+    showHits(io, local);
+  }
+  if (toReplace.size) {
+    io.out(`  Deleting the file does not take it out of history. Cancel ${toReplace.size === 1 ? 'this key' : 'these keys'} at the provider, then save the new value:\n`);
+    for (const name of [...toReplace].sort()) io.out(`    cairn set ${name}\n`);
+    io.out('  Cairn will remind you until you do. ("cairn leaked <NAME> --dismiss" if one does not need it.)\n');
+  } else if (r.history.length) io.out('  You have said these do not need replacing.\n');
+  const looked = `${plural(r.lookedFor, 'secret')} looked for in ${plural(r.filesRead, 'file')}${r.versionsRead === null ? '; there is no git history here' : ` and ${plural(r.versionsRead, 'past version')} and message${r.versionsRead === 1 ? '' : 's'} in git`}`;
+  const clean = !r.files.length && !r.history.length;
+  io.out(`${clean && !r.gaps.length && r.lookedFor ? '✓ Nothing found' : 'Done'}: ${looked}.\n`);
+  for (const gap of r.gaps) io.out(`! Not the whole answer: ${visible(gap)}.\n`);
+  if (r.left.length) io.out(`! Not looked for, because the value is too short or too ordinary to tell apart: ${r.left.sort().join(', ')}.\n`);
+  io.out('  Folders named node_modules are skipped. This cannot see a key used elsewhere: check for that at its provider.\n');
+  if (!clean) return 1;
+  return r.gaps.length ? 2 : 0;
+}
+
+async function checkCommit(d: CliDeps, io: Io): Promise<number> {
+  const dir = realpathSync(d.cwd);
+  const root = repositoryRoot(dir);
+  if (!root) throw new CairnError('no-repository', 'There is no git repository here.');
+  readMembers(dir);
+  let result: CommitCheck | null;
+  try {
+    const tree = stagedTree(root);
+    result = await checkViaAgent(d.home, dir, tree, d.stderr);
+    if (!result) {
+      let identity: string;
+      try {
+        identity = await unlockKey(d, 'Cairn is checking this commit for secrets. Passphrase');
+      } catch (e) {
+        if (e instanceof CairnError && e.code === 'no-human') throw new CairnError('locked', 'Cairn is locked, so this commit was not checked for secrets. Run "cairn unlock" in your own terminal, then commit again.');
+        throw e;
+      }
+      result = scanCommit(root, tree, openStore(context(d, identity)));
+    }
+  } catch (e) {
+    if (e instanceof HistoryUnreadable) throw new CairnError('unreadable', 'Git could not say what is in this commit, so it was not checked.');
+    throw e;
+  }
+  if (result.hits.length) {
+    io.out('✗ Not committed: a secret from the store is in these files.\n');
+    showHits(io, result.hits);
+    io.out('  Take it out, "git add" the file again, and commit.\n');
+    return 1;
+  }
+  if (result.large.length) io.err(`[cairn] Too large to check for secrets: ${result.large.map(visible).join(', ')}.\n`);
+  if (result.left) io.err(`[cairn] No secrets found in this commit. ${plural(result.left, 'value was', 'values were')} not looked for (too short, too ordinary, or while unlocked too easy to guess). "cairn scan" looks for more.\n`);
+  return 0;
+}
+
+const quote = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
+
+function installHook(d: CliDeps, io: Io): number {
+  const dir = realpathSync(d.cwd);
+  const root = repositoryRoot(dir);
+  if (!root) throw new CairnError('no-repository', 'There is no git repository here.');
+  readMembers(dir);
+  const line = `(cd ${quote(relative(realpathSync(root), dir) || '.')} && cairn scan --commit) || exit 1`;
+  const folder = hooksFolder(root);
+  const file = folder && join(folder, 'pre-commit');
+  const there = file && existsSync(file) ? readFileSync(file, 'utf8') : null;
+  if (there?.includes(line)) {
+    io.out('It is already set up: git checks every commit here.\n');
+    return 0;
+  }
+  if (!file || there !== null) {
+    io.out(`${file ? 'This repository already has a pre-commit hook' : 'This repository keeps its hooks in a folder of its own'}, so nothing was changed. Add this line to its pre-commit hook:\n\n${line}\n`);
+    return 1;
+  }
+  mkdirSync(folder as string, { recursive: true });
+  writeFileSync(file, `#!/bin/sh\n# Stops a commit that has a secret from the Cairn store in it. Delete this file to turn it off.\n${line}\n`, { mode: 0o755, flag: 'wx' });
+  io.out('✓ git will now check every commit made in this copy of the repository, and stop one that has a secret in it.\n');
+  io.out('  Keep Cairn unlocked, or it asks for your passphrase each time. Git does not share hooks: each teammate runs this once.\n');
+  return 0;
+}
 
 export async function main(
   args: string[],
@@ -216,20 +335,27 @@ export async function main(
         }
         readMembers(d.cwd); // no store: say so before asking for anything
         const ctx = context(d, await unlockKey(d));
+        const replacing = ctx.leaks?.replace(arg);
         secretNames(ctx); // fail before asking for a value that could not be saved
         if (fromFile) {
           setSecret(ctx, arg, readValueFile(resolve(d.cwd, path as string)));
+          replacing?.done();
+          openStore(ctx); // says so if the new value has leaked too
           io.out(`✓ ${arg} saved from the file. That file is still there in plaintext: delete it, or move it somewhere safe.\n`);
           return 0;
         }
         setSecret(ctx, arg, await (lines ? d.input.read(`Value for ${arg} (hidden; paste it, then press Enter and Ctrl-D)`, { lines }) : d.input.read(`Value for ${arg} (hidden)`)));
         io.out(`✓ ${arg} saved.\n`);
+        replacing?.done();
+        openStore(ctx);
         return 0;
       }
       case 'unset': {
         if (!arg || rest.length > 1) throw usage('cairn unset <NAME>');
         readMembers(d.cwd);
-        const removed = unsetSecret(context(d, await unlockKey(d)), arg);
+        const ctx = context(d, await unlockKey(d));
+        const removed = unsetSecret(ctx, arg);
+        openStore(ctx); // so that "doctor" stops asking for it to be replaced
         io.out(removed ? `✓ ${arg} deleted from the store. If it may have leaked, rotate it at its provider.\n` : 'There is no secret with that name.\n');
         return 0;
       }
@@ -239,6 +365,28 @@ export async function main(
         const names = Object.keys(secrets).sort();
         io.out(names.length ? `${names.join('\n')}\n` : 'The store is empty.\n');
         io.err(`Last saved by ${savedBy}, ${new Date(savedAt).toLocaleString()}.\n`);
+        return 0;
+      }
+      case 'scan': {
+        if (rest.length > 1 || (arg !== undefined && arg !== '--commit' && arg !== '--before-commits')) throw usage('cairn scan [--commit | --before-commits]');
+        return arg === '--commit' ? await checkCommit(d, io) : arg === '--before-commits' ? installHook(d, io) : await scan(d, io);
+      }
+      case 'leaked': {
+        const dismiss = rest[1] === '--dismiss';
+        if (!arg || arg.startsWith('-') || rest.length > (dismiss ? 2 : 1)) throw usage('cairn leaked <NAME> [--dismiss]');
+        readMembers(d.cwd);
+        const ctx = context(d, await unlockKey(d));
+        ctx.leaks?.replace(arg);
+        const secrets = openStore(ctx);
+        if (!Object.hasOwn(secrets, arg)) throw new CairnError('no-such-secret', 'There is no secret with that name.');
+        const value = secrets[arg] as string;
+        if (dismiss) {
+          ctx.leaks?.dismiss(arg, value);
+          io.out(`✓ Cairn will not ask you to replace the value ${arg} has now.\n`);
+        } else {
+          ctx.leaks?.mark(arg, value);
+          io.out(`✓ ${arg} is marked as leaked. Cancel it at its provider, then run "cairn set ${arg}". Cairn reminds you, on this computer, until you do.\n`);
+        }
         return 0;
       }
       case 'accept-older': {
@@ -320,7 +468,7 @@ export async function main(
           throw e;
         }
         const ctx = context(d, identity);
-        return await runTask({ manifestPath, task: arg, source: storeSource(ctx), trust: ctx.trust, stdout: d.stdout, stderr: d.stderr });
+        return await runTask({ manifestPath, task: arg, source: storeSource(ctx), trust: ctx.trust, stdout: d.stdout, stderr: d.stderr, onPrinted: (printed) => ctx.leaks?.printed(printed, arg) });
       }
       default:
         io.out(HELP);

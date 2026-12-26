@@ -1,10 +1,14 @@
-// "cairn unlock": a background process that holds the unlocked key and does one thing with it, running approved tasks.
+// "cairn unlock": a background process that holds the unlocked key and does two things with it: running approved tasks,
+// and saying whether a commit has a secret in it.
 //
 // Whoever can reach the socket (any program running as you) can ask for an approved task by name. They cannot ask for
 // the key or a value, and they choose nothing else: not the arguments and not the environment, which is the one the
 // unlock was started in. Output comes back redacted.
 //
 // Tasks it starts are sandboxed (see sandbox.ts), because the asker may be confined and may have edited their code.
+//
+// It answers about a commit only for secrets nobody could guess, and by name and place. Otherwise a caller could write
+// a file of guesses and be told which was right.
 //
 // Limits: the process that asked cannot see the secrets in the reply, but a program running as you may still get them
 // from the running task itself (its environment, or the code it runs, which that program may be able to edit).
@@ -16,9 +20,12 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { CairnError } from './errors.js';
 import { memoryIdentityStore } from './identity.js';
+import { LeakLog } from './leaks.js';
 import { runTask } from './run.js';
 import { canConfine, sandboxAdvice } from './sandbox.js';
-import { storeSource } from './store.js';
+import { HistoryUnreadable, repositoryRoot } from './git.js';
+import { scanCommit, type CommitCheck } from './scan.js';
+import { openStore, storeSource } from './store.js';
 import { approvalKey, FileTrustStore } from './trust.js';
 
 export const DEFAULT_HOURS = 8;
@@ -34,6 +41,7 @@ interface Reply {
   code?: string;
   until?: number;
   confined?: boolean;
+  check?: CommitCheck;
 }
 
 export interface AgentOptions {
@@ -117,6 +125,22 @@ export async function runViaAgent(home: string, manifestPath: string, task: stri
   return exit;
 }
 
+/** Ask the unlocked process whether a commit of `tree` would have a secret in it. Null if there is none. */
+export async function checkViaAgent(home: string, dir: string, tree: string, stderr: Writable): Promise<CommitCheck | null> {
+  let check: CommitCheck | undefined;
+  let failure: CairnError | undefined;
+  const result = await request(home, { cmd: 'check', dir, tree }, (r, s) => {
+    if (r.e !== undefined) stderr.write(r.e);
+    if (r.error !== undefined) failure = new CairnError(r.code ?? 'agent-error', r.error);
+    if (r.check !== undefined) check = r.check;
+    if (r.error !== undefined || r.check !== undefined) s.end();
+  });
+  if (result === null) return null;
+  if (failure) throw failure;
+  if (!check) throw new CairnError('agent-error', 'The unlocked Cairn process did not answer. If you have just updated Cairn, run "cairn lock", then "cairn unlock".');
+  return check;
+}
+
 /** Hold the key and serve requests until locked or expired. */
 export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<void>; close: () => void }> {
   // Fail closed: never run tasks unsandboxed unless that was asked for.
@@ -161,17 +185,19 @@ export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<voi
       } catch {
         throw new CairnError('no-manifest', `Cannot read the manifest at ${manifestPath}.`);
       }
+      const leaks = new LeakLog(o.home, o.identity);
       const exit = await runTask({
         manifestPath: real,
         task,
         trust,
-        source: storeSource({ dir: dirname(real), identity: memoryIdentityStore(o.identity), trust, warn: (m) => send({ e: `[cairn] ${m}\n` }) }),
+        source: storeSource({ dir: dirname(real), identity: memoryIdentityStore(o.identity), trust, leaks, warn: (m) => send({ e: `[cairn] ${m}\n` }) }),
         baseEnv: o.taskEnv,
         stdout: forward('o'),
         stderr: forward('e'),
         signal: controller.signal,
         detached: true,
         confine,
+        onPrinted: (printed) => leaks.printed(printed, task),
       });
       if (exit !== 0 && confine) send({ e: '[cairn] This task ran sandboxed. If it was refused a file or variable, add it under the task\'s "sandbox" in cairn.json and approve again.\n' });
       send({ exit });
@@ -180,6 +206,21 @@ export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<voi
     } finally {
       running.delete(controller);
       socket.end();
+    }
+  };
+
+  const check = (dir: unknown, tree: unknown): Reply & { notes: string[] } => {
+    const notes: string[] = [];
+    try {
+      if (typeof dir !== 'string' || !isAbsolute(dir) || typeof tree !== 'string' || !/^[0-9a-f]{40,64}$/.test(tree)) throw new CairnError('bad-request', 'That request is not valid.');
+      const real = realpathSync(dir);
+      const secrets = openStore({ dir: real, identity: memoryIdentityStore(o.identity), trust, leaks: new LeakLog(o.home, o.identity), warn: (m) => notes.push(`[cairn] ${m}\n`) });
+      const root = repositoryRoot(real);
+      if (!root) throw new CairnError('no-repository', 'There is no git repository here.');
+      return { check: scanCommit(root, tree, secrets, { unguessableOnly: true }), notes };
+    } catch (e) {
+      if (e instanceof HistoryUnreadable) return { error: 'Git could not say what is in this commit, so it was not checked.', code: 'unreadable', notes };
+      return { ...(e instanceof CairnError ? { error: e.message, code: e.code } : { error: 'Something went wrong.' }), notes };
     }
   };
 
@@ -199,7 +240,7 @@ export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<voi
         return;
       }
       handled = true;
-      let m: { cmd?: unknown; manifestPath?: unknown; task?: unknown };
+      let m: { cmd?: unknown; manifestPath?: unknown; task?: unknown; dir?: unknown; tree?: unknown };
       try {
         m = JSON.parse(buffer.slice(0, nl)) as typeof m;
       } catch {
@@ -210,7 +251,10 @@ export async function serveAgent(o: AgentOptions): Promise<{ closed: Promise<voi
       else if (m?.cmd === 'status') socket.end(`${JSON.stringify({ until, confined: confine !== undefined })}\n`);
       else if (m?.cmd === 'lock') socket.end(`${JSON.stringify({ exit: 0 })}\n`, () => close());
       else if (m?.cmd === 'run') void run(socket, m.manifestPath, m.task);
-      else socket.destroy();
+      else if (m?.cmd === 'check') {
+        const { notes, ...reply } = check(m.dir, m.tree);
+        socket.end([...notes.map((e) => ({ e })), reply].map((r) => `${JSON.stringify(r)}\n`).join(''));
+      } else socket.destroy();
     });
   });
 

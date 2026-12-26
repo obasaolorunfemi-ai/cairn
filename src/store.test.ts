@@ -309,7 +309,7 @@ describe('the command line, end to end', () => {
     expect(await c.run('set', 'API_KEY', '--multiline')).toBe(0);
     await c.run('allow');
     expect(await c.run('run', 'show')).toBe(0);
-    expect(c.task()).toBe(`key=[cairn:API_KEY] len=${pem.length}\n`);
+    expect(c.task()).toMatch(new RegExp(`^key=\\[cairn:API_KEY\\] len=${pem.length}\\n\\[cairn\\] API_KEY was in this task's output`));
     writeFileSync(join(c.p.dir, 'key.pem'), `${pem}x`);
     expect(await c.run('set', 'API_KEY', '--file', 'key.pem')).toBe(0);
     expect(c.printed()).toContain('still there in plaintext');

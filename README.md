@@ -45,7 +45,9 @@ cairn run dev             # run a task with its secrets (asks for your passphras
 cairn unlock              # enter it once instead; approved tasks then run without it for 8 hours
 cairn lock                # end that now, stopping tasks it is running
 cairn list                # names, never values
-cairn doctor              # plaintext .env files? agent deny rules? manifest approved?
+cairn doctor              # plaintext .env files? agent deny rules? manifest approved? leaked keys still in use?
+cairn scan                # are any of your secrets in this project's files or git history?
+cairn scan --before-commits   # have git check every commit, and stop one with a secret in it
 ```
 
 Commit `cairn.json`, `cairn.secrets.age` and `cairn.members.json`. Never put a value on the command line: Cairn refuses it, because your shell has already saved it to history. A multi-line value is filtered from output line by line as well as whole, and a value that is JSON or `NAME=value` lines field by field, because programs take such values apart. After `--file`, the file is still there in plaintext: delete it.
@@ -54,7 +56,7 @@ Commit `cairn.json`, `cairn.secrets.age` and `cairn.members.json`. Never put a v
 
 Your private key is `~/.config/cairn/identity.age`, encrypted with your passphrase in age's own format. In an emergency `age` alone (1.3 or later) reads a store with it: `age -d -i ~/.config/cairn/identity.age cairn.secrets.age`, which prints the values. Copying the file gets nobody anything without the passphrase, so make it a long one. It cannot be recovered.
 
-`cairn unlock` starts a background process that holds the key and does one thing: run approved tasks. Your editor or agent can then say `cairn run dev` without any passphrase. It cannot ask that process for the key or a value, or add arguments or environment variables. Tasks get no keyboard input, and stop if you press Ctrl-C, run `cairn lock`, or the unlock expires. Without unlocking, `cairn run` asks for the passphrase each time and the task can read the keyboard.
+`cairn unlock` starts a background process that holds the key and does two things: run approved tasks, and check a commit for secrets. Your editor or agent can then say `cairn run dev` without any passphrase. It cannot ask that process for the key or a value, or add arguments or environment variables. Tasks get no keyboard input, and stop if you press Ctrl-C, run `cairn lock`, or the unlock expires. Without unlocking, `cairn run` asks for the passphrase each time and the task can read the keyboard.
 
 ### Unlocked tasks are sandboxed
 
@@ -92,6 +94,23 @@ Three more differences there, each of which `cairn allow` shows:
 Where a sandbox cannot be applied, `cairn unlock` refuses. `cairn unlock --no-sandbox` runs tasks without one: only do that if nothing you distrust can edit your code. `cairn run` with your passphrase typed is never sandboxed.
 
 Everything else still asks for the passphrase while unlocked: reading names, saving, approving, changing members. Approvals are signed with your key, so editing the approval file approves nothing.
+
+## Catching a leak early
+
+**When a task prints a secret,** Cairn hides it and says so when the task ends: which secret, and in how many places. The value did not get out that time. Without Cairn, or in a log Cairn does not filter, it would have. `cairn doctor` lists any printed in the last week, in case nobody was watching.
+
+**`cairn scan`** looks for the values in your store, not for things that look like keys. It reads every file in the repository, ignored ones included, and everything git has: all branches, tags, stashes, commit messages, and commits since replaced. It finds a value as it is, in the encodings listed above and in UTF-16, and tells you whether a remote branch you know of has it. It prints names and places, never values.
+
+**`cairn scan --before-commits`** adds a git hook that checks what each commit changes and stops it if a secret is there. Keep Cairn unlocked, or it asks for your passphrase each time. With no terminal to ask in, a commit is refused rather than let through unchecked, and so is one made by a sandboxed task, which cannot reach Cairn. Git does not share hooks, so each teammate runs this once. `git commit --no-verify` skips it.
+
+**A secret found in git history is marked for replacing,** and Cairn says so every time you use the store, until you save a new value. `cairn leaked <NAME>` marks one yourself, for example after pasting it in a chat. Add `--dismiss` if a value does not need replacing.
+
+All of this happens on your computer and nothing is sent anywhere. What it cannot do:
+- See a key that was stolen without being printed or saved in the project, or one being used by someone else. Only the service that issued the key can see that, so look at its usage page.
+- Look for a value that is too short or too ordinary to tell apart, such as `production`. It names those. While unlocked, the commit check also leaves out values that could be guessed, and says how many.
+- Look inside compressed files, `node_modules`, or files over 32 MB. It says if it left out a large one.
+- Look for a value you have already replaced.
+- Tell your teammates. The reminders are kept on your computer.
 
 ## Sharing with a team
 
