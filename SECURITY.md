@@ -9,7 +9,7 @@ Please report a vulnerability privately, not in a public issue: use GitHub's **R
 - **No runtime dependencies.** Cairn uses Node's built-in modules only. Installing it brings in nothing else.
 - **No postinstall script.** Installing never runs code.
 - **No network access, no telemetry, no logging.** Cairn never sends a value, and stores values only encrypted. Its error messages name tasks and variables, never values (a test checks this).
-- **Five files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes, and when the newest store used was saved) `leaks.json` (see [Leaks](#leaks)) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run. `cairn scan --before-commits` also writes a git hook, which holds no secret.
+- **Five files written, none holding a plaintext value:** `cairn.secrets.age` (encrypted) and `cairn.members.json` (public keys) in the project; `trust.json` (signed hashes, and when the newest store used was saved), `leaks.json` (see [Leaks](#leaks)) and `identity.age` (your private key, encrypted with your passphrase) in `~/.config/cairn`; plus the `agent.sock` socket there while unlocked. Tests search the folders for every secret after tasks have run. `cairn scan --before-commits` also writes a git hook, which holds no secret.
 
 ## What it defends against, and what it does not
 

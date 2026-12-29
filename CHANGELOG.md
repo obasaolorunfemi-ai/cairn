@@ -2,13 +2,16 @@
 
 Versions before 1.0 may change between minor releases; each change that could break a caller is marked **breaking**.
 
-## Unreleased
+## 0.4.0
+
+Catches a leaked secret early. Nothing here breaks a caller of 0.3.0, and stores and approvals carry over.
 
 - **A task that prints a secret is reported** when it ends: which secret, and in how many places. It was already hidden; now you know to fix it. `runTask` takes an optional `onPrinted`.
 - **`cairn scan`** looks for your store's own values, encoded copies included, in the project's files and in all of its git history, and says which of them a remote branch has.
 - **`cairn scan --before-commits`** has git check each commit and stop one with a secret in it. It needs no passphrase while unlocked; the unlocked process then answers only about values that cannot be guessed.
 - **Leaked secrets are remembered** until a new value is saved: every use of the store says so, and `doctor` fails. `cairn leaked <NAME>` marks one, and `--dismiss` stops the reminder. The record, `leaks.json`, holds names, dates and places only.
 - The redactor counts what it hides, by name, in `replaced`.
+- If Cairn was unlocked when you updated, run `cairn lock` and `cairn unlock` once, so the unlocked process is the new version.
 
 ## 0.3.0
 
