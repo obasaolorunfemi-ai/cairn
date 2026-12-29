@@ -64,6 +64,8 @@ Then list the names I need to save with &quot;cairn set&quot;.</pre></div></li>
       <div><div class="copyline"><code>cairn allow</code><button type="button" class="copy" data-copy="cairn allow" aria-label="Copy: cairn allow">Copy</button></div><div class="copyline"><code>cairn run dev</code><button type="button" class="copy" data-copy="cairn run dev" aria-label="Copy: cairn run dev">Copy</button></div></div></li>
     <li><div><h2>Delete the old plain file</h2><p>Once your app runs, delete .env. Check first that every key in it is saved, and keep any ordinary settings your AI tool listed. Then ask Cairn what’s left in plain text.</p></div>
       <div><div class="copyline"><code>cairn doctor</code><button type="button" class="copy" data-copy="cairn doctor" aria-label="Copy: cairn doctor">Copy</button></div></div></li>
+    <li><div><h2>Check every commit</h2><p>Using git? Run this once. If a key you saved in Cairn gets into a commit, git stops it and names the file. It only knows the keys you’ve saved, and a check like this can be skipped.</p></div>
+      <div><div class="copyline"><code>cairn scan --before-commits</code><button type="button" class="copy" data-copy="cairn scan --before-commits" aria-label="Copy: cairn scan --before-commits">Copy</button></div><p>Needs Cairn 0.4 or later. To update, run the install command again.</p></div></li>
   </ol>
 </div>
 </section>
