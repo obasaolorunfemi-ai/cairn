@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions about Cairn, answered plainly</title>
+<meta name="description" content="Can I install Cairn today, does it hide secrets from my agent, what if someone leaves, and what does it run on? Plain answers.">
+<link rel="canonical" href="https://cairn.extrafemi.com/faq/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eceef8">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cairn.extrafemi.com/faq/">
+<meta property="og:title" content="Questions about Cairn, answered plainly">
+<meta property="og:description" content="Can I install Cairn today, does it hide secrets from my agent, what if someone leaves, and what does it run on? Plain answers.">
+<meta property="og:image" content="https://cairn.extrafemi.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Secrets, used and never shown. A stack of blue slabs, encrypted at the base and showing names only at the top.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<!--BAR-->
+<header class="hero low">
+  <div class="wrap">
+    <h1 id="top" class="rise"><span>Questions,</span> <b>answered plainly</b></h1>
+  </div>
+</header>
+<main class="faq-page">
+<div class="wrap">
+  <div class="faq">
+    <details class="in" name="faq" open><summary>Can I install it today?</summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.3 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
+    <details class="in" name="faq"><summary>Does it hide secrets from my agent?</summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
+    <details class="in" name="faq"><summary>What if someone leaves?</summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
+    <details class="in" name="faq"><summary>Do we need to host anything?</summary><p>No. Two files in your repository: the encrypted store and the members’ public keys.</p></details>
+    <details class="in" name="faq"><summary>Which machines does it run on?</summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap; <code>cairn doctor</code> says how to install it.</p></details>
+  </div>
+  <p class="more in">Something else? <a href="https://github.com/obasaolorunfemi-ai/cairn/issues">Ask on GitHub</a>, or read <a href="/#limits">where Cairn stops</a>.</p>
+</div>
+</main>
+<!--FOOTER-->
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
