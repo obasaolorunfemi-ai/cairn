@@ -32,8 +32,9 @@
 <main class="faq-page">
 <div class="wrap">
   <div class="faq">
-    <details class="in" name="faq" open><summary>Can I install it today?</summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.3 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
+    <details class="in" name="faq" open><summary>Can I install it today?</summary><p>Yes: <code>npm install --global @extrafemi-ai/cairn</code>. Version 0.4 has not had an independent security review yet, so treat it as early software. If you have 0.1.0, update: in that version a task could get out of the macOS sandbox by way of git.</p></details>
     <details class="in" name="faq"><summary>Does it hide secrets from my agent?</summary><p>From its screen and from plain files, yes. From an agent that can run commands as you and goes looking, no. Running the agent as another user or in a sandbox closes more of that.</p></details>
+    <details class="in" name="faq"><summary>Will Cairn tell me if a key gets out?</summary><p>If it can see it. Cairn warns you when a command prints a key, and <code>cairn scan</code> looks for your saved keys in the project’s files and git history. Once it finds one, it reminds you until you save a new value. It can’t see a key used somewhere else: check your provider’s usage page for that.</p></details>
     <details class="in" name="faq"><summary>What if someone leaves?</summary><p><code>cairn members remove</code> re-encrypts without them and lists the secrets to change at their providers. Old copies stay in git history.</p></details>
     <details class="in" name="faq"><summary>Do we need to host anything?</summary><p>No. Two files in your repository: the encrypted store and the members’ public keys.</p></details>
     <details class="in" name="faq"><summary>Which machines does it run on?</summary><p>macOS or Linux with Node 24.7 or later. On Linux, sandboxed unlocking needs bubblewrap; <code>cairn doctor</code> says how to install it.</p></details>
