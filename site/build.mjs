@@ -40,7 +40,6 @@ const safe = (code) => code.replace(/<\/script/gi, '<\\/script');
 const parts = {
   '/*STYLE*/': read('src/style.css'),
   '/*DEMO*/': safe(`${shim}\n${redactor}\n${read('src/demo.js')}`),
-  '/*KEYS*/': safe(read('src/keys.js')),
   '/*SCRIPT*/': safe(read('src/app.js')),
   '<!--BAR-->': read('src/bar.html'),
   '<!--FOOTER-->': read('src/footer.html'),

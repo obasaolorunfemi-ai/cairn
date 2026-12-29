@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Get started with Cairn: no terminal? Use the window</title>
-<meta name="description" content="Coming next to Cairn: a window for whoever holds the keys. Add a key, see the list, and say yes or no when something wants to use it.">
+<title>Get started with Cairn: keep a new key safe</title>
+<meta name="description" content="You’ve replaced a key that got out. Put the new one in your hosting settings, then use Cairn to keep it out of plain files on your own computer.">
 <link rel="canonical" href="https://cairn.extrafemi.com/get-started/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#eceef8">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cairn.extrafemi.com/get-started/">
-<meta property="og:title" content="Get started with Cairn: no terminal? Use the window">
-<meta property="og:description" content="Coming next to Cairn: a window for whoever holds the keys. Add a key, see the list, and say yes or no when something wants to use it.">
+<meta property="og:title" content="Get started with Cairn: keep a new key safe">
+<meta property="og:description" content="You’ve replaced a key that got out. Put the new one in your hosting settings, then use Cairn to keep it out of plain files on your own computer.">
 <meta property="og:image" content="https://cairn.extrafemi.com/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -24,29 +24,67 @@
 </head>
 <body>
 <!--BAR-->
-<main class="hero start">
+<header class="hero low">
 <div class="wrap">
-  <h1 id="top" class="rise"><span>No terminal?</span> <b>Use the window.</b></h1>
-  <p class="lead rise d2">Coming next, for whoever holds the keys. Add one, see the list, and say yes or no when something wants to use it.</p>
-  <div class="tabs" role="group" aria-label="Screens of the key window">
-    <button type="button" class="btn" data-screen="add">Add a key</button>
-    <button type="button" class="btn" data-screen="keys">Your keys</button>
-    <button type="button" class="btn" data-screen="approve">Say yes or no</button>
-  </div>
-  <div class="kw">
-    <div class="kw-win" role="group" aria-label="Key window" data-ui>
-      <div class="kw-bar"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><b>Cairn</b><span>my-shop</span></div>
-      <div id="kw-view" class="kw-view"></div>
-    </div>
-    <div class="kw-side">
-      <h3>What your AI agent sees</h3>
-      <div id="kw-chat" class="kw-chat" aria-live="polite"></div>
-    </div>
-  </div>
+  <h1 id="top" class="rise fit"><span>You’ve replaced a key.</span> <b>Keep the new one safe.</b></h1>
+  <p class="lead rise d2">For anyone building on their own computer with Cursor, Claude or a similar tool. You’ll need to use a terminal. No key to replace? The steps are the same.</p>
 </div>
+</header>
+<main class="dev-page">
+<section id="path" aria-label="Steps">
+<div class="wrap">
+  <ol class="path">
+    <li><div><h2>Give the live app its new key</h2><p>Add it in your hosting settings, often called environment variables or secrets, then publish again. Cairn looks after keys on your own computer, so it doesn’t do this part.</p></div>
+      <div><p class="aside"><b>Built with Lovable or a similar tool?</b> Use its own place for keys, and stop here. You don’t need Cairn.</p></div></li>
+    <li><div><h2>Install Cairn and make your own key</h2><p>Run these in your project’s folder. Cairn asks you to choose a passphrase. It can’t be recovered, so keep it somewhere safe, along with a copy of the key file Cairn names.</p></div>
+      <div><div class="copyline"><code>npm install --global @extrafemi-ai/cairn</code><button type="button" class="copy" data-copy="npm install --global @extrafemi-ai/cairn" aria-label="Copy: npm install --global @extrafemi-ai/cairn">Copy</button></div><div class="copyline"><code>cairn init your-name</code><button type="button" class="copy" data-copy="cairn init your-name" aria-label="Copy: cairn init your-name">Copy</button></div><p>Needs Node 24.7 or later.</p></div></li>
+    <li class="long"><div><h2>Ask your AI tool to set up the project</h2><p>Paste this into Cursor or Claude. It has no key in it, and it tells the AI not to open the file that does. The AI works out which keys your app needs, by name.</p><button type="button" class="btn main" data-copy="Set up Cairn in this project, so the app gets its keys without a plain .env file. I have already run &quot;cairn init&quot;.
+
+1. Find the names of the secret keys the code uses. Do not open or print .env, and do not ask me for any values.
+2. Create cairn.json like this, with the command that starts this project and only the names it needs:
+{ &quot;version&quot;: 1, &quot;tasks&quot;: { &quot;dev&quot;: { &quot;argv&quot;: [&quot;npm&quot;, &quot;run&quot;, &quot;dev&quot;], &quot;env&quot;: [&quot;OPENAI_API_KEY&quot;] } } }
+3. Make sure no secret key has a name starting VITE_, NEXT_PUBLIC_, REACT_APP_ or EXPO_PUBLIC_, because those are sent to visitors. If one does, move its use to the server and rename it.
+4. Make sure the app still starts when there is no .env file. If the code also reads ordinary settings that are not secret, list those names separately so I can keep them.
+5. Run &quot;cairn check&quot; and show me the result. Do not run &quot;cairn allow&quot;. I will do that myself.
+
+Then list the names I need to save with &quot;cairn set&quot;.">Copy the message</button></div>
+      <div><pre data-ui>Set up Cairn in this project, so the app gets its keys without a plain .env file. I have already run &quot;cairn init&quot;.
+
+1. Find the names of the secret keys the code uses. Do not open or print .env, and do not ask me for any values.
+2. Create cairn.json like this, with the command that starts this project and only the names it needs:
+{ &quot;version&quot;: 1, &quot;tasks&quot;: { &quot;dev&quot;: { &quot;argv&quot;: [&quot;npm&quot;, &quot;run&quot;, &quot;dev&quot;], &quot;env&quot;: [&quot;OPENAI_API_KEY&quot;] } } }
+3. Make sure no secret key has a name starting VITE_, NEXT_PUBLIC_, REACT_APP_ or EXPO_PUBLIC_, because those are sent to visitors. If one does, move its use to the server and rename it.
+4. Make sure the app still starts when there is no .env file. If the code also reads ordinary settings that are not secret, list those names separately so I can keep them.
+5. Run &quot;cairn check&quot; and show me the result. Do not run &quot;cairn allow&quot;. I will do that myself.
+
+Then list the names I need to save with &quot;cairn set&quot;.</pre></div></li>
+    <li><div><h2>Save each key, out of sight</h2><p>Do this for every name the AI listed. Cairn asks for the value and doesn’t show it as you paste. Never paste a key into the chat.</p></div>
+      <div><div class="copyline"><code>cairn set OPENAI_API_KEY</code><button type="button" class="copy" data-copy="cairn set OPENAI_API_KEY" aria-label="Copy: cairn set OPENAI_API_KEY">Copy</button></div></div></li>
+    <li><div><h2>Approve it, then start your app</h2><p>Cairn shows which command gets which keys. Say yes only if that looks right. From now on, start your app with the second command.</p></div>
+      <div><div class="copyline"><code>cairn allow</code><button type="button" class="copy" data-copy="cairn allow" aria-label="Copy: cairn allow">Copy</button></div><div class="copyline"><code>cairn run dev</code><button type="button" class="copy" data-copy="cairn run dev" aria-label="Copy: cairn run dev">Copy</button></div></div></li>
+    <li><div><h2>Delete the old plain file</h2><p>Once your app runs, delete .env. Check first that every key in it is saved, and keep any ordinary settings your AI tool listed. Then ask Cairn what’s left in plain text.</p></div>
+      <div><div class="copyline"><code>cairn doctor</code><button type="button" class="copy" data-copy="cairn doctor" aria-label="Copy: cairn doctor">Copy</button></div></div></li>
+  </ol>
+</div>
+</section>
+<section id="honest" aria-labelledby="honest-h">
+<div class="wrap">
+  <h2 id="honest-h" class="in"><span>What this does,</span> <b>and what it doesn’t.</b></h2>
+  <div class="ledger">
+    <div class="in"><h3><i class="dot on" aria-hidden="true"></i>It helps with accidents</h3><ul>
+      <li>No plain file of keys for an AI tool to open</li>
+      <li>A key your app prints is shown as its name</li>
+      <li>Only the command you approved gets the keys</li></ul></div>
+    <div class="in"><h3><i class="dot" aria-hidden="true"></i>It isn’t a guarantee</h3><ul>
+      <li>An AI tool that can run commands and edit your code could still get a key if it tried</li>
+      <li>It can’t tell you if someone used the old key. Your provider’s usage page can</li>
+      <li>Cairn is early software and hasn’t been independently reviewed</li></ul></div>
+  </div>
+  <div class="actions in"><a class="btn plain" href="/#limits">Where it stops</a><a class="btn plain" href="/dev/">More for developers</a></div>
+</div>
+</section>
 </main>
 <!--FOOTER-->
-<script type="module">/*KEYS*/</script>
 <script type="module">/*SCRIPT*/</script>
 </body>
 </html>

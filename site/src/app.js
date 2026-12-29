@@ -1,5 +1,6 @@
 // What every page shares: copy buttons, entrances and the bar.
 for (const button of document.querySelectorAll('[data-copy]')) {
+  const label = button.textContent;
   button.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
@@ -7,7 +8,7 @@ for (const button of document.querySelectorAll('[data-copy]')) {
     } catch {
       button.textContent = 'Select and copy';
     }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+    setTimeout(() => { button.textContent = label; }, 1800);
   });
 }
 
